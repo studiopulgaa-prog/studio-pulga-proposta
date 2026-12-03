@@ -12,6 +12,15 @@
   var I = function (t) { return {t: t, p: 'isaque'}; };   // linha só do Isaque
 
   // ===================== CONTEÚDO =====================
+  // editor de itens Incluso / Não incluso (o mesmo na Nova proposta, nos Padrões e no Cardápio)
+  var ITENS = {t: 'Editar os itens (Incluso / Não incluso)', passos: [
+    'Os itens aparecem em lista: **Incluso** e **Não incluso** lado a lado no computador, uma embaixo da outra no celular.',
+    'Para mudar a ordem, arraste o item pela alça **⋮⋮** (à esquerda). Uma linha mostra onde ele vai cair. No celular, segure a alça por um instante antes de arrastar.',
+    'Para mover entre **Incluso** e **Não incluso**, arraste pela alça e solte na outra coluna.',
+    'Pelo teclado: com a alça selecionada, as setas ↑ ↓ mudam a ordem e ← → trocam de coluna.',
+    'Lápis: edita o texto na própria linha (até 120 caracteres). Enter ou clicar fora salva; Esc cancela.',
+    '× remove o item. Para incluir, escreva em **Adicionar em "incluso"…** (ou "não incluso") e toque em +.',
+    'Toque no texto para ocultar o item desta proposta sem apagar (fica esmaecido e riscado). Toque de novo para mostrar.']};
   var T = [
     {id: 'primeiros', titulo: 'Primeiros passos', tela: 'inicio', ir: 'Ir para o Início',
       resumo: 'Como entrar, se achar no menu e encontrar qualquer coisa rápido.',
@@ -167,8 +176,9 @@
           '**1 · Cliente**: preencha **Nome do cliente**. **E-mail do cliente (opcional)** liga os lembretes por e-mail. **WhatsApp do cliente (opcional)** guarda o número para o botão WhatsApp. Marque **Cliente mulher** se for o caso (campanha do Dia da Mulher).',
           '**2 · Modelo**: **Arquiteto**, **Loja**, **Cardápio** ou **Especial Milão**. Confira o nicho; para trocar, toque em **Alterar**.',
           '**3 · Validade e valores**: escolha **1 dia**, **2 dias**, **3 dias**, **5 dias**, **7 dias** ou **Outra** (1 a 30).',
-          'Para mudar valores ou itens só deste cliente, abra **Ajustar valores e itens deste cliente** (os Padrões não mudam).',
+          'Para mudar valores ou itens só deste cliente, abra **Ajustar valores e itens deste cliente** e, em cada pacote, toque em **itens** (os Padrões não mudam).',
           'Toque em **Gerar e copiar link** ou, com e-mail preenchido, **Gerar e enviar por e-mail**.']},
+        ITENS,
         {t: 'Depois de gerar', passos: [
           'Aparece o link curto. Use **Copiar link**, **Copiar mensagem** ou **Compartilhar** (celular).',
           '**Mostrar link completo** mostra o link longo, se precisar.',
@@ -244,6 +254,7 @@
           '**Restaurar original** volta um campo para o texto de fábrica.']},
         {t: 'Valores do Cardápio e dos planos', passos: [
           'Os valores e itens ficam em **Ajustes** › Padrões: escolha **Planos de gestão** ou **Cardápio**.',
+          'Os itens de cada plano usam o mesmo editor da Nova proposta: arraste pela alça **⋮⋮** para reordenar ou soltar na outra coluna, lápis para editar, toque no texto para ocultar.',
           'Altere e toque em **Salvar como novo padrão**. Vale para as próximas propostas; as já enviadas não mudam.',
           '**Restaurar padrão de fábrica** volta aos valores originais (só vale depois de salvar).']}
       ],
@@ -367,10 +378,10 @@
     return el;
   }
   function telaDe(t) { return EU() === 'ju' && t.telaJu !== undefined ? t.telaJu : t.tela; }
-  function topico(t, abrir) {
-    var d = E('details', 'aj-top'); d.id = 'aj-' + t.id; if (abrir) d.open = true;
+  function topico(t, abrir, pref, noPainel) {
+    var d = E('details', 'aj-top'); d.id = (pref || 'aj-') + t.id; if (abrir) d.open = true;
     var s = E('summary', 'aj-sum'); s.appendChild(E('b', null, t.titulo)); s.appendChild(E('span', null, t.resumo)); d.appendChild(s);
-    d.addEventListener('toggle', function () { if (!norm(A.q).trim()) A.aberto[t.id] = d.open; });   // aberto pela busca não fica lembrado
+    if (!noPainel) d.addEventListener('toggle', function () { if (!norm(A.q).trim()) A.aberto[t.id] = d.open; });   // aberto pela busca não fica lembrado
     var c = E('div', 'aj-c'); d.appendChild(c);
     c.appendChild(E('h3', null, 'Para que serve')); c.appendChild(rico(E('p'), t.serve));
     (t.blocos || []).filter(vale).forEach(function (b) {
@@ -384,7 +395,7 @@
     var pe = E('div', 'aj-pe');
     if (t.sair) pe.appendChild(B('os-btn', 'Sair deste aparelho', function () { if (window.logout) logout(); }));
     if (t.href) { var a = E('a', 'os-btn pri', t.ir || 'Ir para esta tela'); a.href = t.href; pe.appendChild(a); }
-    else if (telaDe(t)) pe.appendChild(B('os-btn pri', t.ir || 'Ir para esta tela', function () { irPara(telaDe(t)); }));
+    else if (telaDe(t)) pe.appendChild(B('os-btn pri', t.ir || 'Ir para esta tela', function () { if (noPainel) fechaPainel(true); irPara(telaDe(t)); }));
     c.appendChild(pe);
     return d;
   }
@@ -433,6 +444,66 @@
   };
   window.osAjudaTela = function () { var f = A.foco; A.foco = null; render(f); if (f) setTimeout(function () { abreTopico(f); }, 30); };
 
+  // ===================== painel lateral contextual (botão "?" e tecla ?) =====================
+  // Mostra o tópico da tela atual sem sair dela; tem busca, "Ver todos os tópicos" e fechar (Esc também fecha).
+  var PN = {el: null, volta: null, topico: null};
+  var TELA_TOPICO = {scrInicio: 'inicio', scrAtend: 'atend', secHist: 'propostas', scrDetalhe: 'propostas', secNova: 'nova', scrClientes: 'clientes',
+    scrFicha: 'clientes', scrFin: 'fin', scrConteudo: 'conteudo', scrEmails: 'emails', scrAjustes: 'ajustes'};
+  function topicoDaTela() {
+    var sc = document.querySelector('#main .scr.on, #main > section.on');
+    var id = sc && TELA_TOPICO[sc.id];
+    return id && visiveis().some(function (t) { return t.id === id; }) ? id : 'primeiros';
+  }
+  function abrePainel(topicoId) {
+    if (!topicoId || !visiveis().some(function (t) { return t.id === topicoId; })) topicoId = topicoDaTela();
+    PN.topico = topicoId;
+    if (!PN.el) {
+      var f = E('div', 'aj-pn-fundo'); f.id = 'ajPnF'; f.addEventListener('click', function () { fechaPainel(); });
+      var el = E('aside', 'aj-pn'); el.id = 'ajPn'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'ajPnT');
+      var hd = E('div', 'aj-pn-hd'); var tt = E('h2', null, 'Ajuda'); tt.id = 'ajPnT'; hd.appendChild(tt);
+      hd.appendChild(B('os-btn sm', '✕ Fechar', function () { fechaPainel(); }, 'Fechar a ajuda')); el.appendChild(hd);
+      var bu = E('div', 'busca aj-busca'); var lb = E('label', 'sr', 'Buscar na ajuda'); lb.htmlFor = 'ajPnQ'; bu.appendChild(lb);
+      if (window.ICO) { var ic = E('span'); ic.innerHTML = ICO('search', 18); if (ic.firstChild) bu.appendChild(ic.firstChild); }   // ícone fixo do admin (sem dados)
+      var q = E('input', 'inp'); q.id = 'ajPnQ'; q.type = 'search'; q.placeholder = 'Buscar em toda a ajuda'; q.autocomplete = 'off'; bu.appendChild(q); el.appendChild(bu);
+      var st = E('div', 'aj-st'); st.id = 'ajPnSt'; st.setAttribute('role', 'status'); el.appendChild(st);
+      var corpo = E('div', 'aj-pn-c'); corpo.id = 'ajPnC'; el.appendChild(corpo);
+      var pe = E('div', 'aj-pn-pe'); pe.appendChild(B('os-btn', 'Ver todos os tópicos', function () { fechaPainel(true); osAjuda(); })); el.appendChild(pe);
+      q.addEventListener('input', painelConteudo);
+      // Esc fecha o painel de qualquer lugar (e não fecha mais nada que esteja atrás dele)
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && PN.el && PN.el.classList.contains('on')) { e.preventDefault(); e.stopPropagation(); fechaPainel(); }
+      }, true);
+      el.addEventListener('keydown', function (e) {
+        if (e.key !== 'Tab') return;   // o foco fica dentro do painel
+        var fo = [].filter.call(el.querySelectorAll('button, a[href], input, summary'), function (x) { return x.offsetParent !== null; });
+        if (!fo.length) return;
+        if (e.shiftKey && document.activeElement === fo[0]) { e.preventDefault(); fo[fo.length - 1].focus(); }
+        else if (!e.shiftKey && document.activeElement === fo[fo.length - 1]) { e.preventDefault(); fo[0].focus(); }
+      });
+      document.body.appendChild(f); document.body.appendChild(el); PN.el = el;
+    }
+    if (!PN.el.classList.contains('on')) PN.volta = document.activeElement;
+    $('ajPnQ').value = ''; painelConteudo();
+    $('ajPnF').classList.add('on'); PN.el.classList.add('on'); document.body.classList.add('aj-pn-aberto');
+    PN.el.scrollTop = 0; $('ajPnC').scrollTop = 0;
+    setTimeout(function () { var x = PN.el.querySelector('.aj-pn-c summary'); (x || $('ajPnQ')).focus({preventScroll: true}); }, 30);
+  }
+  function painelConteudo() {
+    var c = limpa($('ajPnC')), q = norm($('ajPnQ').value).trim(), pal = q ? q.split(/\s+/) : [], st = $('ajPnSt');
+    if (!pal.length) { st.textContent = ''; var t0 = visiveis().filter(function (t) { return t.id === PN.topico; })[0]; if (t0) c.appendChild(topico(t0, true, 'ajp-', true)); return; }
+    var L = visiveis().filter(function (t) { var tx = textoTopico(t); return pal.every(function (p) { return tx.indexOf(p) > -1; }); });
+    st.textContent = L.length ? L.length + (L.length === 1 ? ' tópico encontrado' : ' tópicos encontrados') : 'Nada encontrado. Tente outra palavra.';
+    L.forEach(function (t) { c.appendChild(topico(t, L.length === 1, 'ajp-', true)); });
+  }
+  function fechaPainel(semFoco) {
+    if (!PN.el || !PN.el.classList.contains('on')) return;
+    PN.el.classList.remove('on'); $('ajPnF').classList.remove('on'); document.body.classList.remove('aj-pn-aberto');
+    var v = PN.volta; PN.volta = null;
+    if (!semFoco && v && document.contains(v) && v.focus) v.focus();
+  }
+  window.osAjudaPainel = abrePainel;
+  window.osAjudaFechar = fechaPainel;
+
   // ===================== botão "?" no cabeçalho de cada tela =====================
   var CAB = [
     ['#osIni .scr-hd', 'inicio'], ['#scrAtend .ax-hd-ac', 'atend'], ['#osCom .scr-hd', 'propostas'], ['#scrDetalhe .dt-top', 'propostas'],
@@ -442,7 +513,7 @@
   function poeBotoes() {
     CAB.forEach(function (c) {
       var hd = document.querySelector(c[0]); if (!hd || hd.querySelector('.os-ajuda-b')) return;
-      var b = B('os-ajuda-b', '?', function (ev) { ev.stopPropagation(); osAjuda(c[1]); }, 'Ajuda desta tela'); b.title = 'Ajuda desta tela';
+      var b = B('os-ajuda-b', '?', function (ev) { ev.stopPropagation(); abrePainel(c[1]); }, 'Ajuda desta tela'); b.title = 'Ajuda desta tela';
       var ac = hd.querySelector('.os-hd-ac');
       if (ac) ac.insertBefore(b, ac.firstChild);
       else if (hd.classList.contains('ax-hd-ac')) hd.insertBefore(b, hd.firstChild);
@@ -462,8 +533,8 @@
     var a = document.activeElement, tg = a && a.tagName;
     if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || (a && a.isContentEditable)) return;
     if (!$('adminWrap') || $('adminWrap').style.display !== 'block') return;
-    if (document.querySelector('#hModal, .os-k.on, .os-dr.on, .os-sheet.on, .ax-rr')) return;
-    e.preventDefault(); osAjuda();
+    if (document.querySelector('#hModal, .os-k.on, .os-dr.on, .os-sheet.on, .ax-rr, .aj-pn.on')) return;
+    e.preventDefault(); abrePainel(topicoDaTela());
   });
   var entrou = window.appEntrou;
   window.appEntrou = function () {

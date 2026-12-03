@@ -174,15 +174,28 @@ select.inp{appearance:auto;}
 textarea.inp{min-height:96px;}
 .cd-count{font-size:13px;color:var(--tx2);margin:2px 0 10px;}
 .cd-ckw{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-8px 0 -8px -12px;cursor:pointer;flex-shrink:0;}
-.tg-wrap{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
-.tg{display:inline-flex;align-items:stretch;border-radius:14px;border:1px solid var(--br);background:var(--soft);overflow:hidden;}
-.tg.no{border-style:dashed;background:#F2ECE4;}
-.tg.off{opacity:.45;}
-.tg.off .tg-t{text-decoration:line-through;}
-.tg button{border:none;background:none;color:var(--br);}
-.tg-t{padding:8px 10px 8px 12px;font-size:13px;font-weight:500;text-align:left;min-height:44px;}
-.tg-x{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;border-left:1px solid var(--line)!important;}
-.tg-x:disabled{opacity:.3;cursor:default;}
+/* itens incluso / não incluso (tagBox): duas colunas lado a lado quando cabe, uma embaixo da outra no celular */
+.tbx{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 20px;align-items:start;}
+.tbx-col{min-width:0;}
+.tbx-list{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:4px;min-height:44px;}
+.tbx-row{display:flex;align-items:center;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card,#FFFDF9);}
+.tbx-col.no .tbx-row{background:#F7F1EA;border-style:dashed;}
+.tbx-row.off .tbx-t{opacity:.45;text-decoration:line-through;}
+.tbx-row.arrastando{opacity:.35;}
+.tbx-h{flex:none;width:36px;align-self:stretch;border:none;background:none;color:var(--tx3,#8A7666);font-size:14px;letter-spacing:-3px;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:10px 0 0 10px;}
+.tbx-h:active{cursor:grabbing;}
+.tbx-h:hover,.tbx-h:focus-visible{color:var(--br);background:var(--soft);}
+.tbx-t{flex:1;min-width:0;border:none;background:none;text-align:left;padding:8px 6px;font-size:13.5px;font-weight:500;color:var(--tx);overflow-wrap:anywhere;line-height:1.3;cursor:pointer;}
+.tbx-in{flex:1;min-width:0;margin:3px 4px;padding:6px 8px!important;min-height:34px!important;}
+.tbx-b{flex:none;width:36px;height:36px;border:none;background:none;color:var(--tx2,#6B5A4E);display:inline-flex;align-items:center;justify-content:center;border-radius:8px;}
+.tbx-b svg{width:16px;height:16px;}
+.tbx-b:hover{background:var(--soft);color:var(--br);}
+.tbx-vazio{font-size:12.5px;color:var(--tx3,#8A7666);padding:10px 12px;border:1px dashed var(--line);border-radius:10px;}
+.tbx-guia{height:0;border-top:3px solid var(--br);border-radius:2px;margin:-2px 0;list-style:none;}
+.tbx-ghost{position:fixed;z-index:400;pointer-events:none;margin:0;box-shadow:0 10px 24px rgba(34,20,13,.18);background:var(--card,#FFFDF9);transform:rotate(-1deg);}
+.tbx-arrastando .tbx-b,.tbx-arrastando .tbx-t{pointer-events:none;}
+body.tbx-sel{user-select:none;-webkit-user-select:none;cursor:grabbing;}
+@media (pointer:coarse){.tbx-row{min-height:44px;}.tbx-h{width:44px;}.tbx-b{width:40px;height:40px;}}
 .tg-add{display:flex;gap:6px;margin-bottom:6px;}
 .tg-add input{flex:1;}
 .pad-fold{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden;background:var(--card);}
@@ -463,10 +476,6 @@ details.imp-box[open]>summary::before{transform:rotate(45deg);}
 input,textarea,select{max-width:100%;}
 @media (max-width:820px),(pointer:coarse){
   input:not([type=checkbox]):not([type=radio]),textarea,select{font-size:16px!important;}
-  .tg{display:flex;flex-wrap:wrap;width:100%;}
-  .tg-t{flex:1 1 100%;min-width:0;overflow-wrap:anywhere;}
-  .tg-x{flex:1 1 0;border-top:1px solid var(--line)!important;}
-  .tg-x:nth-child(2){border-left:none!important;}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;}}
 </style>
@@ -2087,37 +2096,152 @@ function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.pa
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 function copia(o) { return JSON.parse(JSON.stringify(o)); }
 
-// ---- etiquetas de incluso / nao incluso: toque liga/desliga, ⇄ move de lista, × remove
+// ---- itens de incluso / não incluso: lista com alça de arrastar (mouse, toque e teclado), lápis para editar, × remove
+// e toque no texto liga/desliga (it.a). O formato dos dados ({t, a} em inc/nao) não muda.
+var TB_FOCO = null;   // depois de redesenhar, devolve o foco ao item mexido pelo teclado ou pelo lápis
 function tagBox(cont, st, onChange) {
   cont.textContent = '';
-  var ch = function() { if (onChange) onChange(); tagBox(cont, st, onChange); };
-  [['inc', 'Incluso', 'nao', 'Não incluso'], ['nao', 'Não incluso', 'inc', 'Incluso']].forEach(function(L) {
-    var arr = st[L[0]], outro = st[L[2]];
-    cont.appendChild(c2e('div', 'sec-sep', L[1]));
-    var w = c2e('div', 'tg-wrap');
+  cont.classList.add('tbx');
+  var ch = function(foco) { TB_FOCO = foco || null; if (onChange) onChange(); tagBox(cont, st, onChange); };
+  var NOMES = {inc: 'Incluso', nao: 'Não incluso'};
+  var aviso = c2e('div', 'sr'); aviso.setAttribute('aria-live', 'polite'); aviso.setAttribute('role', 'status');
+  var mover = function(de, i, para, j) {   // tira de st[de][i] e põe em st[para][j]
+    var it = st[de].splice(i, 1)[0]; j = Math.max(0, Math.min(j, st[para].length)); st[para].splice(j, 0, it);
+    ch({l: para, i: j, q: 'h', msg: '"' + it.t + '" em ' + NOMES[para] + ', posição ' + (j + 1) + ' de ' + st[para].length + '.'});
+  };
+  ['inc', 'nao'].forEach(function(l) {
+    var arr = st[l], col = c2e('div', 'tbx-col' + (l === 'nao' ? ' no' : '')); col.setAttribute('data-l', l);
+    col.appendChild(c2e('div', 'sec-sep', NOMES[l]));
+    var ul = c2e('ul', 'tbx-list'); ul.setAttribute('aria-label', NOMES[l]);
+    if (!arr.length) ul.appendChild(c2e('li', 'tbx-vazio', 'Nenhum item. Arraste para cá ou adicione abaixo.'));
     arr.forEach(function(it, i) {
-      var tg = c2e('span', 'tg' + (L[0] === 'nao' ? ' no' : '') + (it.a ? '' : ' off'));
-      var b = c2e('button', 'tg-t', it.t); b.type = 'button'; b.setAttribute('aria-pressed', it.a ? 'true' : 'false'); b.title = 'Toque para ligar ou desligar';
-      b.addEventListener('click', function() { it.a = !it.a; ch(); });
-      var up = c2e('button', 'tg-x'); up.innerHTML = ICO('left', 16); up.type = 'button'; up.title = 'Subir (mover para antes)'; up.setAttribute('aria-label', 'Subir "' + it.t + '"');
-      up.disabled = i === 0;
-      up.addEventListener('click', function() { if (i > 0) { arr.splice(i, 1); arr.splice(i - 1, 0, it); ch(); } });
-      var dn = c2e('button', 'tg-x'); dn.innerHTML = ICO('right', 16); dn.type = 'button'; dn.title = 'Descer (mover para depois)'; dn.setAttribute('aria-label', 'Descer "' + it.t + '"');
-      dn.disabled = i === arr.length - 1;
-      dn.addEventListener('click', function() { if (i < arr.length - 1) { arr.splice(i, 1); arr.splice(i + 1, 0, it); ch(); } });
-      var m = c2e('button', 'tg-x'); m.innerHTML = ICO('swap', 16); m.type = 'button'; m.title = 'Mover para ' + L[3]; m.setAttribute('aria-label', 'Mover "' + it.t + '" para ' + L[3]);
-      m.addEventListener('click', function() { arr.splice(i, 1); outro.push(it); ch(); });
-      var x = c2e('button', 'tg-x'); x.innerHTML = ICO('x', 16); x.type = 'button'; x.title = 'Remover'; x.setAttribute('aria-label', 'Remover "' + it.t + '"');
-      x.addEventListener('click', function() { arr.splice(i, 1); ch(); });
-      tg.appendChild(b); tg.appendChild(up); tg.appendChild(dn); tg.appendChild(m); tg.appendChild(x); w.appendChild(tg);
+      var li = c2e('li', 'tbx-row' + (it.a ? '' : ' off')); li.setAttribute('data-i', i);
+      var h = c2e('button', 'tbx-h', '⋮⋮'); h.type = 'button';
+      h.setAttribute('aria-label', 'Mover "' + it.t + '" (setas ↑ ↓ reordenam, ← → trocam entre Incluso e Não incluso)');
+      h.title = 'Arraste para mudar a ordem ou levar para a outra coluna';
+      h.addEventListener('keydown', function(e) {
+        var k = e.key;
+        if (k === 'ArrowUp' && i > 0) mover(l, i, l, i - 1);
+        else if (k === 'ArrowDown' && i < arr.length - 1) mover(l, i, l, i + 1);
+        else if (k === 'ArrowLeft' && l === 'nao') mover('nao', i, 'inc', i);
+        else if (k === 'ArrowRight' && l === 'inc') mover('inc', i, 'nao', i);
+        else return;
+        e.preventDefault();
+      });
+      tbArrasto(h, li, cont, st, l, i, mover);
+      var t = c2e('button', 'tbx-t', it.t); t.type = 'button'; t.setAttribute('aria-pressed', it.a ? 'true' : 'false');
+      t.title = it.a ? 'Toque para ocultar desta proposta' : 'Oculto. Toque para mostrar de novo';
+      t.addEventListener('click', function() { it.a = !it.a; ch({l: l, i: i, q: 't'}); });
+      var ed = icoBtn('tbx-b', 'edit', 'Editar "' + it.t + '"'); ed.title = 'Editar';
+      ed.addEventListener('click', function() {
+        var inp = c2e('input', 'inp tbx-in'); inp.type = 'text'; inp.maxLength = 120; inp.value = it.t; inp.setAttribute('aria-label', 'Editar item');
+        var feito = false;
+        var fim = function(salva) {
+          if (feito) return; feito = true;
+          var v = inp.value.trim().slice(0, 120);
+          if (salva && v && v !== it.t) { it.t = v; ch({l: l, i: i, q: 't'}); } else { TB_FOCO = {l: l, i: i, q: 'e'}; tagBox(cont, st, onChange); }
+        };
+        inp.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter') { e.preventDefault(); fim(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fim(false); }
+        });
+        inp.addEventListener('blur', function() { fim(true); });
+        li.replaceChild(inp, t); ed.style.visibility = 'hidden'; inp.focus(); inp.select();
+      });
+      var x = icoBtn('tbx-b', 'x', 'Remover "' + it.t + '"'); x.title = 'Remover';
+      x.addEventListener('click', function() { arr.splice(i, 1); ch({l: l, i: Math.min(i, arr.length - 1), q: 'x', msg: '"' + it.t + '" removido.'}); });
+      li.appendChild(h); li.appendChild(t); li.appendChild(ed); li.appendChild(x); ul.appendChild(li);
     });
-    cont.appendChild(w);
-    var ad = c2e('div', 'tg-add'); var inp = c2e('input', 'inp'); inp.type = 'text'; inp.placeholder = 'Adicionar em "' + L[1].toLowerCase() + '"…'; inp.maxLength = 120; inp.setAttribute('aria-label', 'Novo item em ' + L[1].toLowerCase());
-    var bt = icoBtn('btn-out', 'plus', 'Adicionar em ' + L[1].toLowerCase());
-    var add = function() { var v = inp.value.trim(); if (!v) return; arr.push({t:v, a:true}); ch(); };
+    col.appendChild(ul);
+    var ad = c2e('div', 'tg-add'); var inp = c2e('input', 'inp'); inp.type = 'text'; inp.placeholder = 'Adicionar em "' + NOMES[l].toLowerCase() + '"…'; inp.maxLength = 120; inp.setAttribute('aria-label', 'Novo item em ' + NOMES[l].toLowerCase());
+    var bt = icoBtn('btn-out', 'plus', 'Adicionar em ' + NOMES[l].toLowerCase());
+    var add = function() { var v = inp.value.trim(); if (!v) return; arr.push({t:v, a:true}); ch({l: l, q: 'add'}); };
     bt.addEventListener('click', add); inp.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); add(); } });
-    ad.appendChild(inp); ad.appendChild(bt); cont.appendChild(ad);
+    ad.appendChild(inp); ad.appendChild(bt); col.appendChild(ad);
+    cont.appendChild(col);
   });
+  cont.appendChild(aviso);
+  var f = TB_FOCO; TB_FOCO = null;
+  if (f) {
+    var col = cont.querySelector('.tbx-col[data-l="' + f.l + '"]'), alvo = null;
+    if (f.q === 'add') alvo = col.querySelector('.tg-add input');
+    else { var row = col.querySelectorAll('.tbx-row')[Math.max(0, f.i)]; if (row) alvo = row.querySelector(f.q === 'h' ? '.tbx-h' : f.q === 'e' ? '.tbx-b' : f.q === 'x' ? '.tbx-b:last-child' : '.tbx-t'); }
+    if (!alvo && f.q === 'x') alvo = col.querySelector('.tg-add input');
+    if (alvo) alvo.focus();
+    if (f.msg) setTimeout(function() { aviso.textContent = f.msg; }, 30);
+  }
+}
+// arrastar pela alça: mouse começa ao mexer 4px; toque precisa segurar ~250ms (antes disso, mexer o dedo cancela)
+function tbArrasto(h, li, cont, st, l, i, mover) {
+  var P = null;
+  var limpa = function() {
+    if (!P) return;
+    clearTimeout(P.timer); if (P.raf) cancelAnimationFrame(P.raf);
+    if (P.ghost) P.ghost.remove(); if (P.guia) P.guia.remove();
+    li.classList.remove('arrastando'); cont.classList.remove('tbx-arrastando'); document.body.classList.remove('tbx-sel');
+    document.removeEventListener('keydown', P.esc, true);
+    try { h.releasePointerCapture(P.id); } catch (e) {}
+    P = null;
+  };
+  var comeca = function() {
+    P.on = true;
+    var r = li.getBoundingClientRect(); P.dy = P.y - r.top;
+    P.ghost = li.cloneNode(true); P.ghost.className += ' tbx-ghost'; P.ghost.setAttribute('aria-hidden', 'true');
+    P.ghost.style.width = r.width + 'px'; P.ghost.style.left = r.left + 'px'; P.ghost.style.top = r.top + 'px';
+    document.body.appendChild(P.ghost);
+    P.guia = c2e('li', 'tbx-guia'); P.guia.setAttribute('aria-hidden', 'true');
+    li.classList.add('arrastando'); cont.classList.add('tbx-arrastando'); document.body.classList.add('tbx-sel');
+    if (navigator.vibrate && P.tipo === 'touch') try { navigator.vibrate(10); } catch (e) {}
+    alvo(); rolar();
+  };
+  var alvo = function() {   // coluna e posição sob o dedo/ponteiro; desenha a linha-guia
+    var cols = cont.querySelectorAll('.tbx-col'), melhor = null, dist = 1e9;
+    cols.forEach(function(c) {
+      var r = c.getBoundingClientRect();
+      var dx = P.x < r.left ? r.left - P.x : P.x > r.right ? P.x - r.right : 0, dy = P.y < r.top ? r.top - P.y : P.y > r.bottom ? P.y - r.bottom : 0;
+      var d = dx * 3 + dy; if (d < dist) { dist = d; melhor = c; }
+    });
+    var ul = melhor.querySelector('.tbx-list'), rows = [].filter.call(ul.querySelectorAll('.tbx-row'), function(x) { return x !== li; }), j = rows.length, antes = null;
+    for (var k = 0; k < rows.length; k++) { var rr = rows[k].getBoundingClientRect(); if (P.y < rr.top + rr.height / 2) { j = k; antes = rows[k]; break; } }
+    P.para = melhor.getAttribute('data-l'); P.j = j;
+    var vz = ul.querySelector('.tbx-vazio');
+    if (antes) ul.insertBefore(P.guia, antes); else if (vz) ul.insertBefore(P.guia, vz); else ul.appendChild(P.guia);
+    P.ghost.style.top = (P.y - P.dy) + 'px';
+  };
+  var rolar = function() {   // rola a página quando o item chega perto da borda
+    if (!P || !P.on) return;
+    var m = 70, v = P.y < m ? -(m - P.y) / 4 : P.y > innerHeight - m ? (P.y - innerHeight + m) / 4 : 0;
+    if (v) { window.scrollBy(0, v); alvo(); }
+    P.raf = requestAnimationFrame(rolar);
+  };
+  h.addEventListener('pointerdown', function(e) {
+    if (e.button !== 0 || P) return;
+    P = {id: e.pointerId, tipo: e.pointerType, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, on: false,
+      esc: function(ev) { if (ev.key === 'Escape' && P) { ev.preventDefault(); ev.stopPropagation(); limpa(); } }};
+    document.addEventListener('keydown', P.esc, true);
+    try { h.setPointerCapture(e.pointerId); } catch (er) {}
+    if (e.pointerType !== 'mouse') P.timer = setTimeout(function() { if (P && !P.on) comeca(); }, 250);
+    else e.preventDefault();
+  });
+  h.addEventListener('pointermove', function(e) {
+    if (!P || e.pointerId !== P.id) return;
+    P.x = e.clientX; P.y = e.clientY;
+    var mov = Math.abs(P.x - P.x0) + Math.abs(P.y - P.y0);
+    if (!P.on) {
+      if (P.tipo === 'mouse') { if (mov > 4) comeca(); else return; }
+      else { if (mov > 8) limpa(); return; }   // o dedo andou antes do tempo: é rolagem normal da página
+    }
+    e.preventDefault(); alvo();
+  });
+  h.addEventListener('pointerup', function(e) {
+    if (!P || e.pointerId !== P.id) return;
+    var on = P.on, para = P.para, j = P.j; limpa();
+    if (on && para) { if (para === l) { if (j !== i) mover(l, i, l, j); } else mover(l, i, para, j); }
+  });
+  h.addEventListener('pointercancel', limpa);
+  // com o arrasto já começado, o toque não rola a página (antes dele, a rolagem funciona normal)
+  h.addEventListener('touchmove', function(e) { if (P && P.on) e.preventDefault(); }, {passive: false});
+  h.addEventListener('contextmenu', function(e) { e.preventDefault(); });
+  h.addEventListener('click', function(e) { e.preventDefault(); });
 }
 
 // ---- padroes dos Planos de gestao (por modelo)

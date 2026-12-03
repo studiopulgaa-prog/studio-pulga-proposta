@@ -100,6 +100,13 @@ Continuam **11 funções** no Vercel: as rotas novas entraram em `api/admin.js` 
 **Lixeira e Sair** (27/11).
 - **Lixeira:** botão no topo do Comercial para ver e restaurar propostas excluídas. "Apagar de vez" aparece só para o Isaque. Restaurar devolve a proposta ao funil na hora.
 - **Sair:** botão **Sair** da Ju no rodapé do menu lateral do computador.
+**Editor de itens e Ajuda contextual** (03/12).
+- **Editor de Incluso / Não incluso** (Nova proposta, Padrões e Cardápio):
+  - os itens ficam em lista, com Incluso e Não incluso lado a lado no computador e uma coluna embaixo da outra no celular;
+  - arrastar pela alça ⋮⋮ reordena ou leva para a outra coluna (mouse; no toque, segurar ~250 ms; teclado: ↑↓ e ←→);
+  - o lápis edita na própria linha, o × remove e tocar no texto oculta o item desta proposta;
+  - o formato dos dados ({t, a}) não mudou.
+- **Ajuda contextual:** o "?" do cabeçalho e a tecla ? abrem a Ajuda num painel lateral com o tópico da tela, sem sair dela. O painel tem busca e "Ver todos os tópicos", e fecha com Esc. A aba Ajuda continua no menu.
 - **REGRA: toda mudança futura em uma tela deve atualizar o tópico correspondente da Ajuda** (em `admin-ajuda.js`), usando o nome exato dos botões.
 
 ## Para ligar
