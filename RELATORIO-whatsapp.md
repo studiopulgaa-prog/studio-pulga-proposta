@@ -6,6 +6,7 @@
   - `/api/asaas/webhook` — Asaas, com o header `asaas-access-token`.
   - `/api/cron/regua` — cron diário do Vercel às 12:05 UTC (9:05 em Brasília), protegido pelo `CRON_SECRET`.
   - `/api/admin/wa` — painel, exige a sessão do admin.
+  - `/api/clicksign/webhook` — Clicksign (contrato finalizado), com HMAC SHA256 do corpo (`CLICKSIGN_WEBHOOK_SECRET`).
 - **Módulos**:
   - `_wa.js`: envio, modo simulação e templates.
   - `_atendimento.js`: identificação, menu, IA e handoff.
@@ -19,6 +20,27 @@
   - Reversão em `db/2026-11-26_whatsapp_REVERSAO.sql`.
 - **Admin**: aba nova "WhatsApp", com Conversas e alertas, Clientes e números, Cobrança, Senhas do onboarding e Ajustes (variáveis, modelos da Meta, manual da IA, feriados, números de alerta). Nada das abas antigas mudou além do botão no menu.
 - **Atualização (26/11, Studio OS)**: a aba "WhatsApp" virou **Atendimento** (lista + conversa, assumir/devolver/resolver, comentário interno, respostas rápidas, janela de 24h) e existe também como app instalável em `/atendimento.html`. "Clientes e números" virou a tela **Clientes** (com ficha); "Cobrança" virou **Financeiro**; "Senhas do onboarding" e os Ajustes do WhatsApp ficam em **Ajustes**. Notificações no celular (Web Push) e o usuário **ju**. Detalhes em `RELATORIO-studio-os.md`.
+
+- **Atualização (03/12, Clicksign + planos)**: o bot passou a responder pelo **plano do cliente** (ver seção abaixo).
+
+## Clicksign e regras dos planos (03/12/2026)
+- **Matriz dos planos** (fonte única): tabela `planos_regras` (`v1`, `p1`, `p2`, `p3`) com diárias/mês, horas por diária, posts no feed por semana, stories (nenhum/repost/ilimitados), design, artes temáticas, drone, análise semanal, reunião mensal, revisões por material, listas de inclusos/não inclusos e a lista do que está "a confirmar". Editável em Ajustes → **Regras dos planos**, com registro de quem alterou. Valores iniciais tirados dos padrões do admin (PL_FAB), do Cardápio (Plano de entrada = V1), do site da equipe e das regras passadas pelo Isaque; o que não deu para confirmar ficou marcado "a confirmar".
+- **Regras comuns** (horário, recesso, prazos de arte, aprovação, Drive no fim do contrato): chave `regras_comuns` em `wa_config`, editável na mesma tela.
+- **Webhook** `/api/clicksign/webhook` (dentro de `api/wa.js?r=clicksign`, sem função nova):
+  - sem `CLICKSIGN_WEBHOOK_SECRET` → 503 e não processa nada; assinatura ausente/errada → 401 (aceita `Content-Hmac: sha256=<hex>` e `x-clicksign-signature`, hex ou base64);
+  - processa só `auto_close`, `close` e `document_closed`; evento repetido é ignorado (`wa_eventos`, id `cs:<documento>`); falha temporária → 500 para a Clicksign tentar de novo;
+  - baixa o PDF assinado só de hosts da Clicksign/S3, até 15 MB, e extrai o texto **no próprio servidor** (`unpdf`, sem serviço externo). Sem link no aviso, pega o arquivo pela API 3.0 (`/envelopes/{id}/documents`).
+- **Leitura do contrato** (`api/_clicksign.js`): CNPJ do contratante (ignora o CNPJ da Studio), plano ("Plano 01/02/03", "Plano Completo", "Plano V1"), valor mensal, data de assinatura, vigência e dia de vencimento. Grava em `wa_clientes` (`plano`, `plano_status`, `contrato_assinado_em`, `vigencia_ate`, `valor_mensal`, `clicksign_id`, `contrato_info`) casando pelo CNPJ.
+  - CNPJ não cadastrado → cria o cliente como **rascunho** (`rascunho = true`) + alerta; o bot não atende rascunho.
+  - Plano incerto (nenhum ou vários citados sem "plano contratado") → `plano = null`, "a confirmar" + alerta "Confirme o plano de X" no Início.
+  - Plano escolhido à mão diferente do contrato novo → alerta.
+- **Ficha do cliente**: bloco **Plano e contrato**, escolha manual do plano (registra quem alterou + anotação), **Buscar contrato na Clicksign** (contratos já assinados, por nome/e-mail do signatário, confere o CNPJ) e **Confirmar cadastro** para tirar do rascunho. Só o Isaque altera; valor mensal só aparece para ele.
+- **Bot**: depois da verificação (CNPJ + código), carrega só o plano **daquele** cliente (`planoDoCliente`), só com os campos confirmados.
+  - Plano desconhecido ou "a confirmar": responde só as regras comuns; para o resto diz que vai confirmar com a equipe (ação `confirmar_com_equipe` → alerta `duvida_plano`).
+  - Pedido fora do plano: explica que é serviço à parte e oferece orçamento (ação `orcamento` → alerta `fora_do_plano` + push para o Isaque). Nunca dá preço.
+- **Banco**: `db/2026-12-03_clicksign_planos.sql` (só adições; RLS na tabela nova; `wa_del` passa a aceitar `wa_eventos`) e reversão em `db/2026-12-03_clicksign_planos_REVERSAO.sql`.
+- **Variáveis**: `CLICKSIGN_TOKEN` (já existe), `CLICKSIGN_WEBHOOK_SECRET` (criar com o segredo que a Clicksign mostra ao cadastrar o webhook).
+- **Testes**: contratos de exemplo com dados fictícios (fora do repositório); webhook com assinatura válida, inválida, ausente, sem segredo, evento repetido, host não permitido, cliente novo/rascunho, plano ambíguo e sem CNPJ; chamadas à API da Clicksign simuladas.
 
 ## Segurança
 - Financeiro só para número **verificado** com perfil **responsável** (checado no código, não só no prompt).
@@ -51,6 +73,8 @@
 | IA_LIMITE_MENSAL_USD | opcional (padrão 15) |
 | WHATSAPP_ATIVO=true | só quando tudo estiver testado (libera o envio real) |
 | ATENDIMENTO_SENHA_JU, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT | criar (Studio OS: senha da Ju e notificações — ver `RELATORIO-studio-os.md`) |
+| CLICKSIGN_TOKEN | já existe (API 3.0, só leitura de envelopes/documentos) |
+| CLICKSIGN_WEBHOOK_SECRET | criar (segredo HMAC do webhook cadastrado na Clicksign) |
 
 ## Para ligar
 1. Rodar `db/2026-11-26_whatsapp.sql` no Supabase (SQL editor).

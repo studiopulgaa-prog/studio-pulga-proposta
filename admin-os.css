@@ -310,3 +310,19 @@ body.os-ju [data-lx-del]{display:none;}   /* "Apagar de vez" é só do Isaque (o
 body.aj-pn-aberto{overflow:hidden;}
 @media (max-width:600px){.aj-pn{width:100%;border-left:none;}}
 @media (prefers-reduced-motion:reduce){.aj-pn,.aj-pn-fundo{transition:none;}}
+/* Clicksign + regras dos planos */
+.os-pend{flex-wrap:wrap;}
+.os-pend-m{flex:1;min-width:200px;display:flex;background:none;border:none;padding:0;text-align:left;color:inherit;font:inherit;}
+button.os-pend-m{cursor:pointer;}
+button.os-pend-m:hover b{text-decoration:underline;}
+.os-pend .g b{white-space:normal;font-size:13.5px;}
+.os-rasc{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--warnbg);color:var(--tx);border-radius:var(--r);padding:12px 14px;margin:0 0 var(--s4);font-size:13.5px;}
+.os-rasc p{flex:1;min-width:220px;margin:0;}
+.os-plano{margin-bottom:var(--s2);}
+.os-plano .os-plano-ac{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-top:8px;}
+.os-plano-tr{font-size:12.5px;color:var(--tx2);margin:8px 0 0;overflow-wrap:anywhere;}
+.os-rp-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-bottom:14px;}
+.os-rp-f{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);}
+.os-rp-f.ac{border-color:var(--warn);background:var(--warnbg);}
+.os-rp-f .inp{min-height:42px;}
+.os-rp-ck{min-height:36px;font-size:13px;margin-top:4px;}

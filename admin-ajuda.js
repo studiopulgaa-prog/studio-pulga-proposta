@@ -52,6 +52,7 @@
           '**Conversas aguardando**: conversas do WhatsApp esperando alguém da equipe.',
           'Toque em um número para ir direto para a tela dele.']},
         {t: 'Usar as filas', passos: [
+          I('**Pendências de cadastro e plano** (só aparece quando há algo): "Confirme o plano de …", cliente criado como rascunho pelo contrato da Clicksign, pedido fora do plano e dúvida sobre o plano vindos do bot. Toque no texto para abrir a ficha (ou a conversa) e em **Resolvido** quando terminar.'),
           '**Precisam de resposta**: conversas esperando a equipe, com o tempo de espera. Toque para abrir a conversa.',
           I('**Cobranças**: vence hoje, atrasadas, aviso de pausa enviado (D+5) e clientes pausados. Toque para abrir a ficha do cliente.'),
           '**Propostas quentes**: abriram 2 vezes ou mais nos últimos 14 dias sem decidir, ou vencem hoje/amanhã. Toque para abrir a proposta.',
@@ -194,12 +195,25 @@
       blocos: [
         {t: 'Ver a lista', passos: [
           'Abra **Clientes**. A tabela mostra empresa, plano, vencimento, situação financeira, números no WhatsApp e onboarding.',
+          'O selo **Plano a confirmar** aparece quando o plano não está definido; **Rascunho** marca o cliente criado sozinho pelo contrato da Clicksign e ainda não conferido.',
           'Filtros: **Todos**, **Em dia**, **Atrasados**, **Pausados**, **Sem responsável verificado** e **Encerrados**. Ou busque pelo nome.',
           'Toque na linha para abrir a ficha.']},
         {t: 'Usar a ficha', passos: [
           'Ações rápidas: **WhatsApp** (abre a conversa ou o WhatsApp do responsável), **E-mail**, **Copiar senha do onboarding** (copia o link do formulário e a senha), **Drive** e **Manual**.',
-          'Abas: **Visão geral** (dados, números e linha do tempo), **Conversas**, **Financeiro**, **Proposta/Contrato**, **Onboarding**, **Arquivos** e **Anotações**.',
+          'Abas: **Visão geral** (dados, plano e contrato, números e linha do tempo), **Conversas**, **Financeiro**, **Proposta/Contrato**, **Onboarding**, **Arquivos** e **Anotações**.',
           'Em **Anotações**, escreva e toque em **Salvar anotação**. Fica com o seu nome e a data. Só a equipe vê.']},
+        {t: 'Plano e contrato (Clicksign)', passos: [
+          'Na **Visão geral**, o bloco **Plano e contrato** mostra o plano, a situação (**Confirmado** ou **A confirmar**), quem alterou e quando, a data de assinatura e a vigência.',
+          'É esse plano que o bot do WhatsApp usa para responder o que o cliente tem direito. Com o plano **A confirmar**, o bot só responde as regras comuns (horário, recesso, prazos e aprovação) e avisa que vai confirmar com a equipe.',
+          'Quando um contrato é assinado na Clicksign, o sistema lê o PDF e preenche sozinho: casa pelo CNPJ do contratante e grava plano, valor mensal, data de assinatura e vigência. Se não tiver certeza do plano, deixa **A confirmar** e cria o aviso "Confirme o plano de …" no Início.',
+          I('Para trocar o plano à mão: escolha em **Plano (escolha manual)** e toque em **Salvar plano**. Fica registrado quem alterou e uma anotação na ficha. Escolher **A confirmar** tira o plano do bot.'),
+          I('**Buscar contrato na Clicksign**: procura nos contratos já assinados (pelo nome e pelo e-mail do responsável), lê o PDF e importa se o CNPJ bater. Pode levar até 1 minuto. O cliente precisa ter CNPJ cadastrado.'),
+          I('O **Valor mensal (contrato)** e o trecho lido do contrato só aparecem para o Isaque.'),
+          {t: 'Só o Isaque altera o plano.', p: 'ju'}]},
+        {t: 'Cliente criado pelo contrato (rascunho)', p: 'isaque', passos: [
+          'Contrato assinado com um CNPJ que não está cadastrado cria o cliente como **Rascunho**, com um alerta no Início.',
+          'Abra a ficha, toque em **Editar cadastro** e confira **E-mail do responsável**, Asaas e números.',
+          'Toque em **Confirmar cadastro** (no aviso amarelo da ficha). Enquanto for rascunho, o bot não atende esse CNPJ.']},
         {t: 'Cadastrar cliente', p: 'isaque', passos: [
           'Toque em **Novo cliente**.',
           'Preencha **Empresa**, **Contato principal**, **CNPJ** (só números) e **E-mail do responsável**. Os três (empresa, CNPJ e e-mail) são obrigatórios: é para esse e-mail que vai o código do WhatsApp.',
@@ -216,7 +230,7 @@
       ],
       dicas: ['Cliente **Encerrado** não recebe o código do WhatsApp nem a cobrança automática.',
         {t: 'Cadastrar e editar clientes é com o Isaque.', p: 'ju'}],
-      cuidado: [I('O e-mail do responsável é quem libera o financeiro no WhatsApp. Confira com o cliente antes de salvar.')]},
+      cuidado: [I('O e-mail do responsável é quem libera o financeiro no WhatsApp. Confira com o cliente antes de salvar.'), I('Confira o plano lido do contrato: é o que o bot vai dizer ao cliente.')]},
 
     {id: 'fin', titulo: 'Financeiro', tela: 'fin', p: 'isaque',
       resumo: 'Cobranças do Asaas, régua do WhatsApp e cobranças sem vínculo.',
@@ -279,12 +293,23 @@
       cuidado: ['Quem pediu para sair ou marcou como spam não recebe mais nada, e isso não deve ser desfeito.']},
 
     {id: 'ajustes', titulo: 'Ajustes', tela: 'ajustes', p: 'isaque',
-      resumo: 'Padrões, Pixel, metas, usuários, notificações, WhatsApp, modelos da Meta e senhas.',
+      resumo: 'Padrões, Pixel, metas, regras dos planos, Clicksign, usuários, notificações, WhatsApp, modelos da Meta e senhas.',
       serve: 'Configurações gerais do painel e do atendimento.',
       blocos: [
         {t: 'Metas e notificações', passos: [
           'Em **Metas**, preencha **Recebido no mês (R$)** e **Propostas fechadas no mês** e toque em **Salvar metas**. Aparecem nas barras do Início e do Financeiro.',
           'Em **Notificações no celular**, marque **Notificar todas as mensagens (inclusive as que a IA está respondendo)** se quiser aviso de tudo. Salva na hora.']},
+        {t: 'Regras dos planos (o que o bot responde)', passos: [
+          'Em **Regras dos planos**, escolha o plano: **V1**, **01**, **02** ou **03**.',
+          'Preencha diárias por mês, horas por diária, posts no feed por semana, **Stories** (Não incluso, Repost ou Ilimitados), design, artes temáticas, drone, análise semanal, reunião mensal e revisões por material.',
+          'Marque **A confirmar** no que ainda não está certo: o bot não afirma esse item, diz que vai confirmar com a equipe e abre um alerta.',
+          'Em **Itens inclusos** e **Não incluso** (um por linha) fica a lista completa. Pedido de algo que não está no plano: o bot explica que é serviço à parte e oferece orçamento (alerta para o Isaque, sem dar preço).',
+          'Toque em **Salvar regras do …**. Fica registrado quem alterou.',
+          'Em **Regras comuns** (recesso, horário, prazos, aprovação), edite e toque em **Salvar regras comuns**. **Voltar ao padrão** coloca o texto original (depois salve).']},
+        {t: 'Clicksign (contratos)', passos: [
+          'No topo de **Regras dos planos**: **Clicksign (API)** mostra se o token está configurado (variável CLICKSIGN_TOKEN no Vercel).',
+          '**Webhook de contrato assinado** fica **Aguardando** até existir a variável CLICKSIGN_WEBHOOK_SECRET no Vercel. **Copiar endereço** copia o endereço para cadastrar na Clicksign.',
+          'Com o webhook ativo, todo contrato finalizado na Clicksign atualiza a ficha do cliente sozinho (veja Clientes › Plano e contrato).']},
         {t: 'Atendimento do WhatsApp', passos: [
           'Em **WhatsApp e onboarding**, escolha **Atendimento (IA, modelos, horário)**.',
           '**Variáveis no Vercel** mostra o que está ok ou falta. **Testar envio (texto)** e **Testar envio (modelo)** mandam para o número de teste.',
@@ -305,7 +330,7 @@
           '**Zona de risco**: **Encerrar propostas ativas…** e **Apagar histórico…** agem em lote e sempre pedem confirmação.',
           '**Sair deste aparelho** encerra a sessão.']}
       ],
-      cuidado: ['As configurações do WhatsApp valem na hora para todas as conversas.', 'Na Zona de risco, leia a confirmação com calma: as propostas apagadas vão para a lixeira e, depois de 30 dias, são apagadas de vez.']},
+      cuidado: ['As configurações do WhatsApp e as regras dos planos valem na hora para todas as conversas.', 'Token e segredo da Clicksign ficam só nas variáveis do Vercel: nunca cole em mensagem, anotação ou arquivo.', 'Na Zona de risco, leia a confirmação com calma: as propostas apagadas vão para a lixeira e, depois de 30 dias, são apagadas de vez.']},
 
     {id: 'seguranca', titulo: 'Segurança', tela: 'ajustes', telaJu: null, sair: true, ir: 'Ir para Ajustes',
       resumo: 'Senhas, bloqueio por tentativas e como sair.',

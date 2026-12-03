@@ -38,8 +38,9 @@ export async function alerta(tipo, { cliente_id = null, conversa_id = null, resu
   let r = null;
   try { r = await ins('wa_alertas', { tipo, cliente_id, conversa_id, resumo: String(resumo || '').slice(0, 300) }); } catch (e) { console.error('alerta', e && e.message); }
   // alertas importantes de cobrança notificam o celular do Isaque (sem valores na prévia)
-  if (['pausa', 'd10', 'd60', 'bloqueio'].includes(tipo)) {
-    try { const P = await import('./_push.js'); await P.notificar({ titulo: tipo === 'bloqueio' ? 'Número bloqueado no atendimento' : 'Alerta de cobrança', corpo: P.previaSegura(resumo), url: '/admin.html#financeiro', tag: 'al-' + tipo, para: ['isaque'] }); } catch (e) { /* push é opcional */ }
+  if (['pausa', 'd10', 'd60', 'bloqueio', 'fora_do_plano', 'plano_a_confirmar', 'contrato'].includes(tipo)) {
+    const TIT = { bloqueio: 'Número bloqueado no atendimento', fora_do_plano: 'Pedido fora do plano (orçamento)', plano_a_confirmar: 'Confirme o plano do cliente', contrato: 'Contrato da Clicksign' };
+    try { const P = await import('./_push.js'); await P.notificar({ titulo: TIT[tipo] || 'Alerta de cobrança', corpo: P.previaSegura(resumo), url: cliente_id ? '/admin.html#ficha=' + cliente_id : '/admin.html#financeiro', tag: 'al-' + tipo, para: ['isaque'] }); } catch (e) { /* push é opcional */ }
   }
   return r;
 }

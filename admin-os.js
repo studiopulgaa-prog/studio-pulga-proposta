@@ -185,6 +185,7 @@
     var g = E('div', 'os-g2'); w.appendChild(g);
     var c1 = E('div'), c2 = E('div'); g.appendChild(c1); g.appendChild(c2);
     var bloco = function (id, t) { var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, t)); var sp = E('span', null, ''); sp.id = id + 'N'; hd.appendChild(sp); c1.appendChild(hd); var b = E('div'); b.id = id; c1.appendChild(b); sk(b, 2); return b; };
+    if (EU() === 'isaque') bloco('osPend', 'Pendências de cadastro e plano');
     bloco('osResp', 'Precisam de resposta');
     if (EU() === 'isaque') bloco('osCob', 'Cobranças');
     bloco('osQuentes', 'Propostas quentes');
@@ -205,6 +206,28 @@
   function li(t, sub, dir, badge, fn) {
     var r = fn ? B('os-li', null, fn) : E('div', 'os-li'); var g = E('div', 'g'); g.appendChild(E('b', null, t)); if (sub) g.appendChild(E('span', null, sub)); r.appendChild(g);
     if (badge) r.appendChild(badge); if (dir) r.appendChild(E('span', 'r', dir)); return r;
+  }
+  // pendências do Isaque: "Confirme o plano de X", cliente-rascunho da Clicksign, pedido fora do plano, dúvida sobre o plano
+  var PEND_T = {plano_a_confirmar: ['Plano a confirmar', 'al'], contrato: ['Contrato', 'br'], fora_do_plano: ['Fora do plano', 'er'], duvida_plano: ['Dúvida sobre o plano', 'al']};
+  function desenhaPend(P, todos) {
+    var bx = $('osPend'); if (!bx) return;
+    var hdP = bx.previousSibling; $('osPendN').textContent = P.length ? String(P.length) : '';
+    bx.style.display = P.length ? '' : 'none'; if (hdP) hdP.style.display = P.length ? '' : 'none';
+    limpa(bx); if (!P.length) return;
+    var L = E('div', 'os-list'); bx.appendChild(L);
+    (todos ? P : P.slice(0, 5)).forEach(function (x) {
+      var t = PEND_T[x.tipo] || ['Pendência', ''], row = E('div', 'os-li os-pend');
+      var abre = x.cliente_id ? function () { osFicha(x.cliente_id); } : x.conversa_id ? function () { irPara('atend'); setTimeout(function () { if (window.atApp) atApp.abrir(x.conversa_id); }, 60); } : null;
+      var m = abre ? B('os-pend-m', null, abre) : E('div', 'os-pend-m');
+      var g = E('div', 'g'); g.appendChild(E('b', null, String(x.resumo || t[0]).slice(0, 220))); g.appendChild(E('span', null, (x.cliente ? x.cliente + ' · ' : '') + rel(x.em))); m.appendChild(g); row.appendChild(m);
+      row.appendChild(E('span', 'os-b ' + t[1], t[0]));
+      var rb = B('os-btn sm', 'Resolvido', function () {
+        rb.disabled = true;
+        wa('alerta_resolver', {id: x.id}).then(function (r) { if (!r.ok) { rb.disabled = false; msg(r.erro || 'Não foi possível resolver.', true); return; } P.splice(P.indexOf(x), 1); desenhaPend(P, todos); msg('Pendência resolvida.'); });
+      }, 'Marcar como resolvida: ' + String(x.resumo || t[0]).slice(0, 80));
+      row.appendChild(rb); L.appendChild(row);
+    });
+    if (P.length > 5 && !todos) L.appendChild(B('os-mais', 'Ver todas (' + P.length + ')', function () { desenhaPend(P, true); }));
   }
   function desenhaInicio(d, props, ativProps) {
     var kp = limpa($('osIniK')); if (!kp) return;
@@ -228,6 +251,7 @@
     var k3 = kpi(kp, 'Propostas no mês', fechadas.length + ' fechada' + (fechadas.length === 1 ? '' : 's'), [E('span', null, ativas.length + ' ativas · ' + abertas.length + ' abertas'), E('span', null, (enviadasMes ? Math.round(fechadas.length / enviadasMes * 100) : 0) + '% de conversão'), meta ? E('span', null, 'meta ' + meta) : null], function () { irPara('propostas'); });
     if (meta) barra(k3, fechadas.length / meta * 100);
     kpi(kp, 'Conversas aguardando', ok ? String(d.kpi.aguardando) : '—', [E('span', ok && d.kpi.aguardando ? 'dn' : null, ok ? (d.kpi.nao_lidas + ' não lida' + (d.kpi.nao_lidas === 1 ? '' : 's')) : (d && d.erro) || 'sem dados')], function () { irPara('atend'); });
+    desenhaPend(ok && Array.isArray(d.pendencias) ? d.pendencias : [], false);
     // precisam de resposta
     var R = ok ? d.responder || [] : [];
     $('osRespN').textContent = R.length ? String(R.length) : '';
@@ -434,8 +458,8 @@
     var tb = E('tbody'); t.appendChild(tb);
     L.forEach(function (c) {
       var r2 = E('tr'); r2.tabIndex = 0; r2.addEventListener('click', function () { osFicha(c.id); }); r2.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') osFicha(c.id); });
-      var c0 = E('td'); c0.appendChild(E('b', null, c.nome)); if (c.contato) c0.appendChild(E('span', 'sub', c.contato)); r2.appendChild(c0);
-      r2.appendChild(E('td', null, c.plano || '—'));
+      var c0 = E('td'); c0.appendChild(E('b', null, c.nome)); if (c.contato) c0.appendChild(E('span', 'sub', c.contato)); if (c.rascunho) c0.appendChild(E('span', 'os-b al', 'Rascunho')); r2.appendChild(c0);
+      var cP = E('td', null, c.plano || '—'); if (c.plano_a_confirmar || (!c.plano && c.status !== 'encerrado')) { cP.appendChild(document.createElement('br')); cP.appendChild(E('span', 'os-b al', 'Plano a confirmar')); } r2.appendChild(cP);
       r2.appendChild(E('td', null, c.vencimento_dia ? 'dia ' + c.vencimento_dia : '—'));
       var f = FIN[c.status === 'encerrado' ? 'encerrado' : c.financeiro] || FIN.desconhecido, c3 = E('td'); c3.appendChild(E('span', 'os-b ' + f[1], c.financeiro === 'atrasado' ? 'Atrasado ' + c.dias_atraso + 'd' : f[0])); r2.appendChild(c3);
       var c4 = E('td'); c4.appendChild(document.createTextNode(c.numeros + (c.numeros === 1 ? ' número' : ' números'))); c4.appendChild(E('span', 'sub', c.responsavel_ok ? 'responsável verificado' : 'sem responsável verificado')); r2.appendChild(c4);
@@ -466,10 +490,24 @@
     var m = E('div', 'm');
     m.appendChild(E('span', 'os-b ' + (c.status === 'ativo' ? 'ok' : c.status === 'pausado' ? 'er' : ''), c.status === 'ativo' ? 'Ativo' : c.status === 'pausado' ? 'Pausado' : 'Encerrado'));
     if (c.plano) m.appendChild(E('span', null, c.plano));
+    if (!c.plano || c.plano_status === 'a_confirmar') m.appendChild(E('span', 'os-b al', 'Plano a confirmar'));
+    if (c.rascunho) m.appendChild(E('span', 'os-b al', 'Rascunho'));
     if (c.vencimento_dia) m.appendChild(E('span', null, '· vence dia ' + c.vencimento_dia));
     if (r.situacao) { var f = FIN[r.situacao] || FIN.desconhecido; m.appendChild(E('span', 'os-b ' + f[1], f[0])); }
     if (r.financeiro && r.financeiro.abertos) { var at = r.financeiro.abertos.filter(function (p) { return p.dias > 0; }); m.appendChild(E('span', 'os-b ' + (at.length ? 'er' : 'ok'), at.length ? 'Atrasado ' + Math.max.apply(null, at.map(function (p) { return p.dias; })) + ' dias' : 'Em dia')); }
     tx.appendChild(m); hd.appendChild(tx); w.appendChild(hd);
+    if (c.rascunho) {   // criado pelo contrato da Clicksign: o bot só atende depois de confirmado
+      var rc = E('div', 'os-rasc'); rc.setAttribute('role', 'status');
+      rc.appendChild(E('p', null, EU() === 'isaque' ? 'Cadastro em rascunho: criado pelo contrato assinado na Clicksign. Confira o e-mail do responsável, o Asaas e os números em "Editar cadastro" e depois confirme. Enquanto isso, o bot não atende este CNPJ.' : 'Cadastro em rascunho (criado pelo contrato da Clicksign). O Isaque precisa conferir e confirmar.'));
+      if (EU() === 'isaque') {
+        var bc = B('os-btn pri sm', 'Confirmar cadastro', function () {
+          bc.disabled = true;
+          wa('cliente_confirmar', {cliente_id: c.id}).then(function (x) { bc.disabled = false; if (!x.ok) return msg(x.erro || 'Não foi possível confirmar.', true); msg('Cadastro confirmado.'); CL.d = null; osFicha(c.id); });
+        });
+        rc.appendChild(bc);
+      }
+      w.appendChild(rc);
+    }
     // ações rápidas
     var ac = E('div', 'os-acs'); w.appendChild(ac);
     var conv = (r.conversas || [])[0];
@@ -517,7 +555,8 @@
   }
   function abaGeral(w, r) {
     var c = r.cliente;
-    dl(w, [['Contato', c.contato], ['Plano', c.plano], ['Vencimento', c.vencimento_dia ? 'dia ' + c.vencimento_dia : ''], ['CNPJ', c.cnpj ? c.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : ''], ['E-mail do responsável', c.email_responsavel], ['Asaas', c.asaas_customer_id], ['Cliente desde', c.criado_em ? new Date(c.criado_em).toLocaleDateString('pt-BR') : ''], ['Observações', c.observacoes]]);
+    dl(w, [['Contato', c.contato], ['Vencimento', c.vencimento_dia ? 'dia ' + c.vencimento_dia : ''], ['CNPJ', c.cnpj ? c.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : ''], ['E-mail do responsável', c.email_responsavel], ['Asaas', c.asaas_customer_id], ['Cliente desde', c.criado_em ? new Date(c.criado_em).toLocaleDateString('pt-BR') : ''], ['Observações', c.observacoes]]);
+    blocoPlano(w, c);
     var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, 'Números no WhatsApp')); hd.appendChild(E('span', null, String(r.contatos.length))); w.appendChild(hd);
     var L = E('div', 'os-list'); w.appendChild(L);
     if (!r.contatos.length) vazio(L, 'Nenhum número cadastrado.');
@@ -526,6 +565,45 @@
     var L2 = r.linha.slice(); propostasDoCliente(c).forEach(function (p) { L2.push({tipo: 'proposta', em: p.criado_em, texto: p.cliente + ' · ' + rotStatus(p)}); });
     L2.sort(function (a, b) { return String(b.em).localeCompare(String(a.em)); });
     var b = E('div', 'os-list'); b.style.padding = '10px 14px'; w.appendChild(b); linhaTempo(b, L2, 25);
+  }
+  var PLN = {v1: 'Plano V1 (de entrada)', p1: 'Plano 01', p2: 'Plano 02', p3: 'Plano 03 (Completo)'};
+  var POR = {isaque: 'Isaque', ju: 'Ju', contrato: 'contrato da Clicksign'};
+  function dataBR(v) { if (!v) return ''; var d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + 'T12:00:00' : v); return isNaN(d) ? '' : d.toLocaleDateString('pt-BR'); }
+  function blocoPlano(w, c) {
+    var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, 'Plano e contrato')); w.appendChild(hd);
+    var cx = E('div', 'os-plano'); w.appendChild(cx);
+    var conf = c.plano_codigo && c.plano_status !== 'a_confirmar';
+    dl(cx, [
+      ['Plano', c.plano_codigo ? PLN[c.plano_codigo] || c.plano : 'A confirmar'],
+      ['Situação', conf ? 'Confirmado' : 'A confirmar (o bot só responde as regras comuns)'],
+      ['Alterado por', c.plano_alterado_por ? (POR[c.plano_alterado_por] || c.plano_alterado_por) + (c.plano_alterado_em ? ' em ' + dataBR(c.plano_alterado_em) : '') : ''],
+      ['Contrato assinado em', dataBR(c.contrato_assinado_em)],
+      ['Vigência até', dataBR(c.vigencia_ate)],
+      ['Valor mensal (contrato)', c.valor_mensal || ''],
+    ]);
+    if (c.contrato_info && c.contrato_info.trecho_plano) { var tr = E('p', 'os-plano-tr', 'Trecho lido do contrato: "' + String(c.contrato_info.trecho_plano).slice(0, 200) + '"'); cx.appendChild(tr); }
+    if (EU() !== 'isaque') { cx.appendChild(E('p', 'os-plano-tr', 'Só o Isaque altera o plano.')); return; }
+    var lin = E('div', 'os-plano-ac'); cx.appendChild(lin);
+    var lb = E('label', 'label', 'Plano (escolha manual)'); lb.htmlFor = 'osPlanoSel'; lin.appendChild(lb);
+    var sel = E('select', 'inp'); sel.id = 'osPlanoSel';
+    [['', 'A confirmar']].concat(Object.keys(PLN).map(function (k) { return [k, PLN[k]]; })).forEach(function (o) { var op = E('option', null, o[1]); op.value = o[0]; sel.appendChild(op); });
+    sel.value = conf ? c.plano_codigo : ''; lin.appendChild(sel);
+    var bs = B('os-btn pri', 'Salvar plano', function () {
+      bs.disabled = true;
+      wa('plano_definir', {cliente_id: c.id, plano: sel.value || null}).then(function (x) { bs.disabled = false; if (!x.ok) return msg(x.erro || 'Não foi possível salvar o plano.', true); msg(sel.value ? 'Plano salvo: ' + PLN[sel.value] + '.' : 'Plano marcado como "a confirmar".'); CL.d = null; osFicha(c.id); });
+    });
+    var bb = BI('os-btn', 'search', 'Buscar contrato na Clicksign', function () {
+      if (!c.cnpj) return msg('Cadastre o CNPJ do cliente para buscar o contrato.', true);
+      bb.disabled = true; st.textContent = 'Buscando nos contratos assinados da Clicksign… pode levar até 1 minuto.';
+      wa('clicksign_buscar', {cliente_id: c.id}).then(function (x) {
+        bb.disabled = false;
+        if (!x.ok) { st.textContent = ''; return msg(x.erro || 'Não foi possível buscar na Clicksign.', true); }
+        if (x.encontrado) { st.textContent = ''; msg('Contrato encontrado' + (x.envelope ? ' (' + x.envelope + ')' : '') + '. Plano: ' + (x.plano_nome || 'não identificado — confirme à mão') + '.'); CL.d = null; osFicha(c.id); return; }
+        st.textContent = 'Nenhum contrato assinado com o CNPJ deste cliente' + (typeof x.envelopes === 'number' ? ' (' + x.envelopes + ' contratos vistos, ' + (x.lidos || 0) + ' lidos)' : '') + '.' + (x.tempo_esgotado ? ' O tempo acabou antes de olhar todos: tente de novo.' : '');
+      });
+    });
+    var bt = E('div', 'os-acs'); bt.style.margin = '10px 0 0'; bt.appendChild(bs); bt.appendChild(bb); lin.appendChild(bt);
+    var st = E('p', 'os-plano-tr'); st.setAttribute('aria-live', 'polite'); lin.appendChild(st);
   }
   function fmtTel(t) { var d = String(t || '').replace(/^55/, ''); return d.length >= 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, -4) + '-' + d.slice(-4) : t; }
   function abaConversas(w, r) {
@@ -666,6 +744,7 @@
     var m1 = cp('Recebido no mês (R$)', 'osMetaRec', 'ex.: 20000'), m2 = cp('Propostas fechadas no mês', 'osMetaFec', 'ex.: 4');
     c.appendChild(B('btn-out ok', 'Salvar metas', function () { wa('metas_salvar', {metas: {recebido_mes: m1.value, propostas_fechadas_mes: m2.value}}).then(function (r) { msg(r.ok ? 'Metas salvas.' : r.erro, !r.ok); }); }));
     wa('metas_get').then(function (r) { if (r.ok && r.metas) { m1.value = r.metas.recebido_mes || ''; m2.value = r.metas.propostas_fechadas_mes || ''; } });
+    regrasPlanos(w);
     // usuários
     var hu = E('div', 'sec-hd'); hu.appendChild(E('h2', 'sec', 'Usuários')); hu.appendChild(E('span')); w.appendChild(hu);
     var cu = E('div', 'os-list'); w.appendChild(cu);
@@ -688,6 +767,84 @@
     w.appendChild(sg); w.appendChild(box);
     function abre() { if (window.atAbrir) atAbrir(AJ.sub === 'wa' ? 'ajustes' : 'senhas', box); }
     abre();
+  }
+
+  // ---- Ajustes > Regras dos planos (fonte única que o bot usa) + status da Clicksign
+  var RP = {d: null, sel: 'p2'};
+  var RP_NUM = [['diarias_mes', 'Diárias de captação por mês'], ['horas_por_diaria', 'Horas por diária'], ['posts_feed_semana', 'Posts no feed por semana'], ['revisoes_por_material', 'Revisões por material']];
+  var RP_BOOL = [['design', 'Design gráfico / artes sob demanda'], ['artes_tematicas', 'Artes temáticas (datas, feriados, aniversários)'], ['drone', 'Drone'], ['analise_semanal', 'Análise semanal'], ['reuniao_mensal', 'Reunião mensal']];
+  var WEBHOOK_URL = 'https://proposta.studiopulga.com.br/api/clicksign/webhook';
+  function regrasPlanos(w) {
+    var hd = E('div', 'sec-hd'); hd.appendChild(E('h2', 'sec', 'Regras dos planos')); hd.appendChild(E('span')); w.appendChild(hd);
+    var c = E('div', 'card'); c.id = 'osRP'; w.appendChild(c);
+    c.appendChild(E('p', 'card-sub', 'É o que o bot do WhatsApp usa para responder o que o plano de cada cliente inclui. Campo marcado "A confirmar" o bot não afirma: diz que vai confirmar com a equipe e abre um alerta.'));
+    var corpo = E('div'); c.appendChild(corpo); sk(corpo, 3);
+    wa('planos_regras').then(function (r) { RP.d = r; desenhaRP(corpo); });
+  }
+  function desenhaRP(corpo) {
+    limpa(corpo); var r = RP.d;
+    if (!r || !r.ok) { erro(corpo, 'Não foi possível carregar as regras: ' + ((r && r.erro) || ''), function () { regrasPlanosRecarrega(); }); return; }
+    if (!r.clicksign) r.clicksign = {}; if (!Array.isArray(r.lista)) r.lista = [];
+    // Clicksign
+    var cs = E('div', 'os-list'); cs.style.marginBottom = '14px'; corpo.appendChild(cs);
+    cs.appendChild(li('Clicksign (API)', r.clicksign.token ? 'Token configurado na variável CLICKSIGN_TOKEN.' : 'Falta a variável CLICKSIGN_TOKEN no Vercel.', null, E('span', 'os-b ' + (r.clicksign.token ? 'ok' : 'er'), r.clicksign.token ? 'Ligada' : 'Desligada')));
+    var wh = li('Webhook de contrato assinado', r.clicksign.webhook ? WEBHOOK_URL : 'Aguardando a variável CLICKSIGN_WEBHOOK_SECRET no Vercel. Endereço: ' + WEBHOOK_URL, null, E('span', 'os-b ' + (r.clicksign.webhook ? 'ok' : 'al'), r.clicksign.webhook ? 'Ativo' : 'Aguardando'));
+    wh.appendChild(B('os-btn sm', 'Copiar endereço', function () { (navigator.clipboard ? navigator.clipboard.writeText(WEBHOOK_URL) : Promise.reject()).then(function () { msg('Endereço do webhook copiado.'); }, function () { prompt('Copie:', WEBHOOK_URL); }); }, 'Copiar endereço do webhook'));
+    cs.appendChild(wh);
+    if (!r.lista.length) { vazio(corpo, 'A tabela de regras ainda não existe.', ' Rode o SQL db/2026-12-03_clicksign_planos.sql no Supabase.'); }
+    else {
+      var sg = E('div', 'segm'); sg.setAttribute('role', 'group'); sg.setAttribute('aria-label', 'Qual plano'); sg.style.marginBottom = '12px'; corpo.appendChild(sg);
+      var fb = E('div'); corpo.appendChild(fb);
+      r.lista.forEach(function (p) {
+        var b = B(RP.sel === p.plano ? 'on' : '', {v1: 'V1', p1: '01', p2: '02', p3: '03'}[p.plano] || p.plano, function () { RP.sel = p.plano; sg.querySelectorAll('button').forEach(function (y) { y.classList.toggle('on', y === b); y.setAttribute('aria-pressed', y === b ? 'true' : 'false'); }); formRP(fb); }, p.nome);
+        b.setAttribute('aria-pressed', RP.sel === p.plano ? 'true' : 'false'); sg.appendChild(b);
+      });
+      if (!r.lista.some(function (p) { return p.plano === RP.sel; })) RP.sel = r.lista[0].plano;
+      formRP(fb);
+    }
+    // regras comuns
+    var hc = E('div', 'os-blk-hd'); hc.appendChild(E('h2', null, 'Regras comuns (valem para todos os planos)')); corpo.appendChild(hc);
+    var fc = E('div', 'field'); var lc = E('label', 'label', 'Recesso, horário, prazos e aprovação (uma regra por linha)'); lc.htmlFor = 'osRPCom'; fc.appendChild(lc);
+    var ta = E('textarea', 'inp'); ta.id = 'osRPCom'; ta.rows = 6; ta.maxLength = 3000; ta.value = typeof r.regras_comuns === 'string' ? r.regras_comuns : ''; fc.appendChild(ta); corpo.appendChild(fc);
+    var ac = E('div', 'os-acs');
+    ac.appendChild(B('btn-out ok', 'Salvar regras comuns', function () { wa('config_salvar', {chave: 'regras_comuns', valor: ta.value}).then(function (x) { msg(x.ok ? 'Regras comuns salvas.' : x.erro || 'erro', !x.ok); }); }));
+    ac.appendChild(B('btn-out', 'Voltar ao padrão', function () { ta.value = r.padrao_comuns || ''; ta.focus(); msg('Texto padrão colocado. Clique em "Salvar regras comuns" para gravar.'); }));
+    corpo.appendChild(ac);
+  }
+  function regrasPlanosRecarrega() { var c = $('osRP'); if (!c) return; var corpo = c.lastChild; sk(corpo, 3); wa('planos_regras').then(function (r) { RP.d = r; desenhaRP(corpo); }); }
+  function formRP(fb) {
+    limpa(fb);
+    var p = RP.d.lista.filter(function (x) { return x.plano === RP.sel; })[0]; if (!p) return;
+    var pend = Array.isArray(p.a_confirmar) ? p.a_confirmar.slice() : [], ctl = {};
+    var g = E('div', 'os-rp-g'); fb.appendChild(g);
+    var campo = function (k, rot, mk) {
+      var f = E('div', 'os-rp-f' + (pend.indexOf(k) > -1 ? ' ac' : '')), id = 'osRP_' + k;
+      var l = E('label', 'label', rot); l.htmlFor = id; f.appendChild(l);
+      var inp = mk(); inp.id = id; f.appendChild(inp);
+      var ck = E('label', 'ck-l os-rp-ck'); var cb = E('input'); cb.type = 'checkbox'; cb.checked = pend.indexOf(k) > -1; ck.appendChild(cb); ck.appendChild(E('span', null, 'A confirmar')); f.appendChild(ck);
+      cb.addEventListener('change', function () { f.classList.toggle('ac', cb.checked); });
+      ctl[k] = {inp: inp, cb: cb}; g.appendChild(f);
+    };
+    RP_NUM.forEach(function (x) { campo(x[0], x[1], function () { var i = E('input', 'inp'); i.inputMode = 'decimal'; i.value = p[x[0]] == null ? '' : String(p[x[0]]).replace('.', ','); i.placeholder = '—'; return i; }); });
+    var opSel = function (ops, v) { var s = E('select', 'inp'); ops.forEach(function (o) { var op = E('option', null, o[1]); op.value = o[0]; s.appendChild(op); }); s.value = v; return s; };
+    campo('stories', 'Stories', function () { return opSel([['', '—'], ['nenhum', 'Não incluso'], ['repost', 'Repost (não ilimitados)'], ['ilimitados', 'Ilimitados']], p.stories || ''); });
+    RP_BOOL.forEach(function (x) { campo(x[0], x[1], function () { return opSel([['', '—'], ['sim', 'Incluso'], ['nao', 'Não incluso']], p[x[0]] === true ? 'sim' : p[x[0]] === false ? 'nao' : ''); }); });
+    var txt = function (rot, id, v, rows, max) { var f = E('div', 'field'); var l = E('label', 'label', rot); l.htmlFor = id; f.appendChild(l); var t = E(rows ? 'textarea' : 'input', 'inp'); t.id = id; if (rows) t.rows = rows; t.maxLength = max; t.value = v || ''; f.appendChild(t); fb.appendChild(f); return t; };
+    var so = txt('Observação dos stories', 'osRP_sobs', p.stories_obs, 0, 200);
+    var ti = txt('Itens inclusos (um por linha)', 'osRP_inc', (p.inclusos || []).join('\n'), 6, 8000);
+    var tn = txt('Não incluso (um por linha)', 'osRP_ni', (p.nao_inclusos || []).join('\n'), 4, 8000);
+    var to = txt('Observações (fontes, conflitos)', 'osRP_obs', p.observacoes, 3, 1000);
+    fb.appendChild(E('p', 'os-plano-tr', 'Última alteração: ' + ({isaque: 'Isaque', ju: 'Ju', sistema: 'valores iniciais'}[p.atualizado_por] || '—') + (p.updated_at ? ' em ' + dataBR(p.updated_at) : '') + '.'));
+    var bs = B('btn-out ok', 'Salvar regras do ' + p.nome, function () {
+      var o = {plano: p.plano, nome: p.nome, stories_obs: so.value, inclusos: ti.value, nao_inclusos: tn.value, observacoes: to.value, a_confirmar: []};
+      Object.keys(ctl).forEach(function (k) { var v = ctl[k].inp.value; o[k] = v === '' ? null : v; if (ctl[k].cb.checked) o.a_confirmar.push(k); });
+      bs.disabled = true;
+      wa('planos_regras_salvar', {regras: o}).then(function (x) {
+        bs.disabled = false; if (!x.ok) return msg(x.erro || 'Não foi possível salvar.', true);
+        var i = RP.d.lista.indexOf(p); if (i > -1 && x.regras) RP.d.lista[i] = x.regras; msg('Regras do ' + p.nome + ' salvas.'); formRP(fb);
+      });
+    });
+    fb.appendChild(bs);
   }
 
   // ================= roteamento =================

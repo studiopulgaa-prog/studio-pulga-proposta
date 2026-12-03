@@ -3,6 +3,7 @@
 //   /api/asaas/webhook     -> ?r=asaas    (Asaas: header asaas-access-token)
 //   /api/cron/regua        -> ?r=regua    (cron diário do Vercel; Authorization: Bearer CRON_SECRET)
 //   /api/admin/wa          -> ?r=admin    (painel; exige sessão do admin)
+//   /api/clicksign/webhook -> ?r=clicksign (Clicksign: HMAC com CLICKSIGN_WEBHOOK_SECRET; sem o segredo responde 503)
 import crypto from 'crypto';
 import { corpoCru } from './resend-webhook.js';
 import { sessao } from './_seg.js';
@@ -15,6 +16,8 @@ import { clientePorCnpj, abertosEntre, asaasConfigurado, brl, dataBR } from './_
 import { iaLigada, usoDoMes, limiteMensal, MODELO } from './_waia.js';
 import { TEMPLATES, templateParaMeta, MANUAL_IA_PADRAO, MENU_PADRAO, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO } from './_watextos.js';
 import { emailValido } from './_resend.js';
+import * as CS from './_clicksign.js';
+import * as PL from './_planos.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -78,7 +81,7 @@ async function cronRegua(req, res) {
 }
 
 // ---------------- admin ----------------
-const CONFIG_CHAVES = ['manual_ia', 'textos_menu', 'horario', 'avisos', 'whatsapp_comercial', 'numeros_alerta', 'ia_pausa_quando_equipe_responde_horas', 'proposta_whatsapp_auto', 'push_tudo'];
+const CONFIG_CHAVES = ['manual_ia', 'textos_menu', 'horario', 'avisos', 'whatsapp_comercial', 'numeros_alerta', 'ia_pausa_quando_equipe_responde_horas', 'proposta_whatsapp_auto', 'push_tudo', 'regras_comuns'];
 function validarConfig(chave, v) {
   switch (chave) {
     case 'manual_ia': return typeof v === 'string' && v.length >= 200 && v.length <= 20000 ? v : null;
@@ -90,6 +93,7 @@ function validarConfig(chave, v) {
     case 'ia_pausa_quando_equipe_responde_horas': { const n = Number(v); return n >= 1 && n <= 72 ? n : null; }
     case 'proposta_whatsapp_auto': return v === true || v === false ? v : null;
     case 'push_tudo': return v === true || v === false ? v : null;
+    case 'regras_comuns': return typeof v === 'string' && v.length <= 3000 ? txt(v.replace(/\r/g, ''), 3000).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '') || PL.REGRAS_COMUNS_PADRAO : null;
     default: return null;
   }
 }
@@ -108,13 +112,14 @@ function validarCliente(c) {
   for (const k of ['manual_gravacao_url', 'drive_url', 'onboarding_url']) { o[k] = txt(c[k], 500) || null; if (!urlOk(o[k])) return { erro: k + ': use um link https' }; }
   o.onboarding_senha_id = UUID.test(String(c.onboarding_senha_id || '')) ? c.onboarding_senha_id : null;
   o.observacoes = txt(c.observacoes, 1000) || null;
-  const plano = txt(c.plano, 80); if (plano) o.plano = plano;   // coluna do SQL do Studio OS
+  // o plano NÃO passa por aqui: só por "plano_definir" (registra quem alterou) ou pelo contrato da Clicksign
   return { dados: o };
 }
 
 // a Ju (perfil atendimento) não acessa Ajustes, Financeiro detalhado nem o cadastro (CNPJ/e-mail definem quem vê o financeiro)
 const SO_ISAQUE = new Set(['config', 'config_salvar', 'templates', 'templates_criar', 'teste_envio', 'senhas', 'senha_salvar', 'senha_remover', 'cobranca', 'regua_pular', 'regua_simular',
-  'cliente_status', 'cliente_salvar', 'contato_salvar', 'contato_acao', 'asaas_buscar', 'clientes', 'financeiro', 'metas_get', 'metas_salvar']);
+  'cliente_status', 'cliente_salvar', 'contato_salvar', 'contato_acao', 'asaas_buscar', 'clientes', 'financeiro', 'metas_get', 'metas_salvar',
+  'planos_regras', 'planos_regras_salvar', 'plano_definir', 'clicksign_buscar', 'cliente_confirmar']);
 
 async function admin(req, res, b) {
   const S = await sessao(req);
@@ -134,6 +139,36 @@ async function admin(req, res, b) {
       case 'busca': return res.json(await OS.busca(u, b.q));
       case 'metas_get': return res.json(await OS.metasGet());
       case 'metas_salvar': return res.json(await OS.metasSalvar(b.metas));
+      // ----- planos e Clicksign (só Isaque)
+      case 'planos_regras': {
+        let L = [], semSql = false;
+        try { L = await PL.regrasTodas(); } catch (e) { semSql = true; }   // antes do SQL db/2026-12-03_clicksign_planos.sql
+        return res.json({ ok: true, sem_sql: semSql, lista: L, campos: PL.CAMPOS, nomes: PL.NOMES, regras_comuns: await cfg('regras_comuns', PL.REGRAS_COMUNS_PADRAO), padrao_comuns: PL.REGRAS_COMUNS_PADRAO, clicksign: { token: CS.tokenConfigurado(), webhook: CS.segredoConfigurado() } });
+      }
+      case 'planos_regras_salvar': return res.json(await PL.salvarRegras(u, b.regras));
+      case 'plano_definir': {
+        if (!UUID.test(String(b.cliente_id || ''))) return res.json({ ok: false, erro: 'id' });
+        const plano = b.plano ? String(b.plano) : null;
+        if (plano && !PL.codigoValido(plano)) return res.json({ ok: false, erro: 'plano inválido' });
+        const c = await upd('wa_clientes', { id: b.cliente_id }, { plano, plano_status: plano ? 'confirmado' : 'a_confirmar', plano_alterado_por: u, plano_alterado_em: agoraIso(), updated_at: agoraIso() });
+        if (!c) return res.json({ ok: false, erro: 'cliente não encontrado' });
+        if (plano) { const A = (await get('wa_alertas', { cliente_id: c.id, tipo: 'plano_a_confirmar', resolvido_em: null }, null, 20)) || []; for (const x of A) await upd('wa_alertas', { id: x.id }, { resolvido_em: agoraIso() }); }
+        try { await OS.notaAdd(u, c.id, 'Plano ' + (plano ? 'definido como ' + PL.NOMES[plano] : 'marcado como "a confirmar"') + ' (escolha manual).'); } catch (e) { /* anotação é opcional */ }
+        return res.json({ ok: true, plano: c.plano, plano_status: c.plano_status, por: u, em: c.plano_alterado_em });
+      }
+      case 'clicksign_buscar': {
+        if (!UUID.test(String(b.cliente_id || ''))) return res.json({ ok: false, erro: 'id' });
+        const c = await um('wa_clientes', { id: b.cliente_id }); if (!c) return res.json({ ok: false, erro: 'cliente não encontrado' });
+        return res.json(await CS.buscarContratoDoCliente(c, u));
+      }
+      case 'cliente_confirmar': {   // tira do rascunho (cliente criado pelo contrato da Clicksign)
+        if (!UUID.test(String(b.cliente_id || ''))) return res.json({ ok: false, erro: 'id' });
+        const c = await um('wa_clientes', { id: b.cliente_id }); if (!c) return res.json({ ok: false, erro: 'cliente não encontrado' });
+        if (!emailValido(c.email_responsavel)) return res.json({ ok: false, erro: 'antes, preencha o e-mail do responsável em "Editar cadastro"' });
+        await upd('wa_clientes', { id: c.id }, { rascunho: false, updated_at: agoraIso() });
+        const A = (await get('wa_alertas', { cliente_id: c.id, tipo: 'contrato', resolvido_em: null }, null, 20)) || []; for (const x of A) await upd('wa_alertas', { id: x.id }, { resolvido_em: agoraIso() });
+        return res.json({ ok: true });
+      }
       // ----- app de atendimento
       case 'inbox': return res.json(await OS.inbox(u, b.desde));
       case 'conversa': return res.json(await OS.conversa(u, b.id, b.desde));
@@ -202,7 +237,6 @@ async function admin(req, res, b) {
       }
       case 'cliente_salvar': {
         const v = validarCliente(b.cliente || {}); if (v.erro) return res.json({ ok: false, erro: v.erro });
-        if (v.dados.plano && !(await OS.sqlPronto())) delete v.dados.plano;   // sem o SQL do Studio OS não há coluna "plano"
         const id = b.cliente && b.cliente.id;
         if (id) {
           if (!UUID.test(id)) return res.json({ ok: false, erro: 'id' });
@@ -321,6 +355,7 @@ export default async function handler(req, res) {
   if (r === 'webhook') return webhookMeta(req, res);
   if (r === 'asaas') return webhookAsaas(req, res);
   if (r === 'regua') return cronRegua(req, res);
+  if (r === 'clicksign') return CS.webhook(req, res, corpoCru);
   if (r === 'admin') {
     if (req.method !== 'POST') return res.status(405).json({ ok: false });
     let b = {}; try { b = JSON.parse((await corpoCru(req)) || '{}'); } catch (e) { return res.status(400).json({ ok: false }); }

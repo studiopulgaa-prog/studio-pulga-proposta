@@ -8,6 +8,7 @@
   "keywords": ["propostas", "studio", "pulga"],
   "author": "Studio Pulga",
   "dependencies": {
+    "unpdf": "^2.2.3",
     "web-push": "^3.6.7"
   }
 }

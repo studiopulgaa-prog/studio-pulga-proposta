@@ -6,6 +6,8 @@ import { texto as waTexto, normTel } from './_wa.js';
 import { abertosEntre, abertosDoCliente, ultimosPagos, recebidosEntre, asaasConfigurado, brl, dataBR } from './_asaas.js';
 import { hojeBR, diasDesde, proximaEtapa } from './_regua.js';
 import { chavePublica, pushConfigurado, notificar } from './_push.js';
+import { NOMES as PLANOS } from './_planos.js';
+const planoNome = (c) => (c && PLANOS[c.plano]) || (c && c.plano) || '';
 
 const H = 3600000, DIA = 86400000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,6 +74,11 @@ export async function inicio(u) {
   out.responder = espera.map((c) => ({ id: c.id, nome: (pf[c.telefone] && pf[c.telefone].nome) || c.nome_wa || 'Contato', cliente: nomeCli[c.cliente_id] || '', atendente: c.atendente || null, esperando_min: Math.max(0, Math.round((agora - Date.parse(c.ultima_msg_cliente_em)) / 60000)), nao_lidas: c.nao_lidas }))
     .sort((a, b) => b.esperando_min - a.esperando_min);
   out.kpi = { aguardando: out.responder.length, nao_lidas: convs.reduce((a, c) => a + (c.nao_lidas || 0), 0) };
+  // pendências de cadastro/plano (Clicksign e bot): "Confirme o plano de X", cliente-rascunho, pedido fora do plano
+  if (u === 'isaque') {
+    const al = (await get('wa_alertas', { resolvido_em: null, 'created_at>=': new Date(agora - 60 * DIA).toISOString() }, 'created_at desc', 200)) || [];
+    out.pendencias = al.filter((a) => ['plano_a_confirmar', 'contrato', 'fora_do_plano', 'duvida_plano'].includes(a.tipo)).slice(0, 30).map((a) => ({ id: a.id, tipo: a.tipo, resumo: a.resumo || '', cliente_id: a.cliente_id, cliente: nomeCli[a.cliente_id] || '', em: a.created_at, conversa_id: a.conversa_id }));
+  }
   // atividade do WhatsApp (mensagens recebidas recentes)
   const msgs = (await get('wa_mensagens', { direcao: 'in', 'created_at>=': new Date(agora - 7 * DIA).toISOString() }, 'created_at desc', 30)) || [];
   const telNome = (t) => (pf[t] && pf[t].nome) || (convs.find((c) => c.telefone === t) || {}).nome_wa || 'Contato';
@@ -119,7 +126,7 @@ export async function clientesOS(u) {
     lista: cli.map((c) => {
       const s = sit ? sit[c.id] : null;
       return {
-        id: c.id, nome: c.nome, contato: c.nome_contato || '', status: c.status, plano: c.plano || '', vencimento_dia: c.vencimento_dia,
+        id: c.id, nome: c.nome, contato: c.nome_contato || '', status: c.status, plano: planoNome(c), plano_codigo: c.plano || null, plano_a_confirmar: c.plano_status === 'a_confirmar' || (!c.plano && !!c.contrato_assinado_em), rascunho: c.rascunho === true, vencimento_dia: c.vencimento_dia,
         numeros: ct.filter((x) => x.cliente_id === c.id && x.ativo).length,
         responsavel_ok: ct.some((x) => x.cliente_id === c.id && x.ativo && x.perfil === 'responsavel' && x.verificado_em),
         onboarding: c.onboarding_senha_id ? ((senhas.find((x) => x.id === c.onboarding_senha_id) || {}).nicho || 'senha') : '',
@@ -149,13 +156,14 @@ export async function ficha(u, id) {
   if (await sqlPronto()) { notas = (await get('wa_notas', { cliente_id: id }, 'criado_em desc', 100)) || []; notas.forEach((n) => linha.push({ tipo: 'nota', em: n.criado_em, texto: n.texto, autor: n.autor })); }
   const out = {
     ok: true,
-    cliente: { id: c.id, nome: c.nome, contato: c.nome_contato, status: c.status, plano: c.plano || '', vencimento_dia: c.vencimento_dia, drive_url: c.drive_url, manual_gravacao_url: c.manual_gravacao_url, onboarding_url: c.onboarding_url, tem_senha: !!c.onboarding_senha_id, observacoes: c.observacoes, criado_em: c.created_at },
+    cliente: { id: c.id, nome: c.nome, contato: c.nome_contato, status: c.status, plano: planoNome(c), plano_codigo: c.plano || null, plano_status: c.plano_status || null, plano_alterado_por: c.plano_alterado_por || null, plano_alterado_em: c.plano_alterado_em || null, rascunho: c.rascunho === true, contrato_assinado_em: c.contrato_assinado_em || null, vigencia_ate: c.vigencia_ate || null, tem_contrato: !!c.clicksign_id, vencimento_dia: c.vencimento_dia, drive_url: c.drive_url, manual_gravacao_url: c.manual_gravacao_url, onboarding_url: c.onboarding_url, tem_senha: !!c.onboarding_senha_id, observacoes: c.observacoes, criado_em: c.created_at },
     contatos: ct.map((x) => ({ id: x.id, nome: x.nome, telefone: x.telefone, perfil: x.perfil, verificado: !!x.verificado_em, ativo: x.ativo })),
     conversas: convs.map((v) => ({ id: v.id, telefone: v.telefone, modo: v.modo, ultima: v.ultima_msg_em, nao_lidas: v.nao_lidas })),
     notas, sql: await sqlPronto(),
   };
   if (u === 'isaque') {
     out.cliente.cnpj = c.cnpj; out.cliente.email_responsavel = c.email_responsavel; out.cliente.asaas_customer_id = c.asaas_customer_id;
+    out.cliente.valor_mensal = c.valor_mensal != null ? brl(Number(c.valor_mensal)) : null; out.cliente.contrato_info = c.contrato_info || null;
     if (c.asaas_customer_id && asaasConfigurado()) {
       const [ab, pg] = await Promise.all([abertosDoCliente(c.asaas_customer_id), ultimosPagos(c.asaas_customer_id, 6)]);
       const hoje = hojeBR();

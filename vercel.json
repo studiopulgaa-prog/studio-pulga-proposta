@@ -150,6 +150,10 @@
     {
       "source": "/api/admin/wa",
       "destination": "/api/wa?r=admin"
+    },
+    {
+      "source": "/api/clicksign/webhook",
+      "destination": "/api/wa?r=clicksign"
     }
   ],
   "headers": [

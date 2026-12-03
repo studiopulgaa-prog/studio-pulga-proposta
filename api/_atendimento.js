@@ -8,6 +8,7 @@ import { enviarEmail, emailValido, esc } from './_resend.js';
 import { responderIA, iaLigada, limparSaida, pedeHumano } from './_waia.js';
 import { abertosDoCliente, pixCopiaCola, notaFiscal, ultimosPagos, brl, dataBR, asaasConfigurado } from './_asaas.js';
 import { pushMensagem, notificar, previaSegura } from './_push.js';
+import { planoDoCliente } from './_planos.js';
 import { MENU_PADRAO, MENU_CLIENTE, MENU_VISITANTE, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, SITE_STUDIO } from './_watextos.js';
 
 const H = 3600 * 1000;
@@ -124,7 +125,8 @@ async function receberCnpj(conv, estado, t) {
     await salvarEstado(conv, { ...estado, passo: null });
     return diz(conv, await txt('limite_codigos'));
   }
-  const cli = await um('wa_clientes', { cnpj, 'status!=': 'encerrado' });
+  let cli = await um('wa_clientes', { cnpj, 'status!=': 'encerrado' });
+  if (cli && cli.rascunho === true) cli = null;   // criado pelo contrato e ainda não conferido pelo Isaque: não recebe código
   // resposta sempre igual, exista ou não o CNPJ (não confirmamos quem é cliente)
   await salvarEstado(conv, { ...estado, passo: 'codigo', erros_cnpj: 0, tentativas: estado.tentativas || 0 });
   if (cli && emailValido(cli.email_responsavel)) {
@@ -236,6 +238,8 @@ async function usarIA(conv, cli, contato, textoCliente) {
   }
   const ctx = {
     cliente: { primeiro_nome: primeiro((contato && contato.nome) || cli.nome_contato || ''), empresa: cli.nome, perfil: contato ? contato.perfil : 'equipe', status: cli.status, vencimento_dia: cli.vencimento_dia, tem_manual_gravacao: !!cli.manual_gravacao_url, tem_drive: !!cli.drive_url, tem_onboarding: !!cli.onboarding_url },
+    // plano: SEMPRE o do cliente deste número verificado (cli vem do contato), nunca de outro cliente nem do texto da conversa
+    plano: await planoDoCliente(cli),
     financeiro: fin, dentro_horario: await dentroHorario(), agora: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), avisos: (await avisosAtivos()).map((a) => a.texto),
     historico: await historico(conv),
   };
@@ -247,6 +251,14 @@ async function usarIA(conv, cli, contato, textoCliente) {
   for (const m of r.mensagens) { const limpo = limparSaida(m); if (limpo) await texto(conv.telefone, limpo, op(conv, 'ia')); }
   switch (r.acao) {
     case 'handoff': return handoff(conv, { motivo: r.motivo_handoff || 'a IA passou para a equipe', cliente: cli, silencioso: false });
+    case 'orcamento': {   // pedido fora do plano: a IA já explicou que é à parte; o Isaque recebe o alerta para orçar
+      await alerta('fora_do_plano', { cliente_id: cli.id, conversa_id: conv.id, resumo: `${cli.nome}: pediu algo fora do plano (${(r.motivo_handoff || 'ver conversa').slice(0, 160)}). orçar à parte` });
+      return null;
+    }
+    case 'confirmar_com_equipe': {   // a regra do plano não está confirmada: a equipe responde
+      await alerta('duvida_plano', { cliente_id: cli.id, conversa_id: conv.id, resumo: `${cli.nome}: dúvida sobre o plano que o bot não pôde responder (${(r.motivo_handoff || 'ver conversa').slice(0, 160)})` });
+      return null;
+    }
     case 'mostrar_menu': return menuCliente(conv, '');
     case 'enviar_manual_gravacao': return cli.manual_gravacao_url ? diz(conv, cli.manual_gravacao_url) : null;
     case 'enviar_drive': return cli.drive_url ? diz(conv, cli.drive_url) : diz(conv, await txt('midia_sem_drive'));
@@ -321,7 +333,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
   const cli = verificado ? await um('wa_clientes', { id: contato.cliente_id }) : null;
 
   // ----- visitante (ou número ainda não confirmado)
-  if (!cli || cli.status === 'encerrado') {
+  if (!cli || cli.status === 'encerrado' || cli.rascunho === true) {
     if (e.id === 'v_planos') {
       const com = normTel(await config('whatsapp_comercial', WHATSAPP_COMERCIAL_PADRAO)) || WHATSAPP_COMERCIAL_PADRAO;
       return diz(conv, await txt('visitante_planos', { site: SITE_STUDIO, comercial: 'https://wa.me/' + com }));

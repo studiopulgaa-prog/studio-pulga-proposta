@@ -6,7 +6,7 @@ import { MANUAL_IA_PADRAO } from './_watextos.js';
 
 export const MODELO = 'claude-haiku-5-5';
 export const PRECO = { entrada: 0.10 / 1e6, saida: 0.50 / 1e6 };   // US$ por token (Haiku 5.5, até 100 mil tokens por chamada)
-const ACOES = ['nenhuma', 'mostrar_menu', 'handoff', 'enviar_manual_gravacao', 'enviar_link_pagamento', 'enviar_drive', 'enviar_onboarding'];
+const ACOES = ['nenhuma', 'mostrar_menu', 'handoff', 'enviar_manual_gravacao', 'enviar_link_pagamento', 'enviar_drive', 'enviar_onboarding', 'orcamento', 'confirmar_com_equipe'];
 
 export const iaLigada = () => process.env.IA_ATIVA === 'true' && !!process.env.ANTHROPIC_API_KEY;
 export const limiteMensal = () => { const n = Number(process.env.IA_LIMITE_MENSAL_USD); return Number.isFinite(n) && n > 0 ? n : 15; };
@@ -25,13 +25,24 @@ const FERRAMENTA = {
     properties: {
       mensagens: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string', maxLength: 600 }, description: '1 a 3 balões curtos, no tom do manual.' },
       acao: { type: 'string', enum: ACOES, description: 'Ação que o sistema executa depois das mensagens.' },
-      motivo_handoff: { type: 'string', maxLength: 200, description: 'Resumo de 1 linha para a equipe (só se acao = handoff), sem dados pessoais.' },
+      motivo_handoff: { type: 'string', maxLength: 200, description: 'Resumo de 1 linha para a equipe (se acao = handoff, orcamento ou confirmar_com_equipe), sem dados pessoais.' },
     },
     required: ['mensagens', 'acao'],
   },
 };
 
 // contexto: {cliente:{primeiro_nome, perfil, status, vencimento_dia, tem_manual, tem_drive, tem_onboarding}, financeiro:[...]|null, dentro_horario, agora, avisos, historico:[{papel:'cliente'|'studio', texto}]}
+// regras do plano para a IA: só do cliente desta conversa; campo não confirmado = "vou confirmar com a equipe"
+function regrasDoPlano(p) {
+  const comuns = (p && p.regras_comuns) || '';
+  const base = `\nREGRAS COMUNS (valem para todos os planos):\n${comuns}\n`;
+  if (!p || !p.conhecido) return base + `\nPLANO DO CLIENTE: desconhecido. responda só as regras comuns (recesso, horário, prazos, aprovação). para qualquer pergunta sobre o que o plano inclui (diárias, posts, stories, artes, drone, revisões etc.), diga que vai confirmar com a equipe e use acao = confirmar_com_equipe. nunca suponha o plano.`;
+  return base + `\nPLANO DO CLIENTE: use SOMENTE "plano_do_cliente" acima (é o plano desta empresa; nunca fale de outro cliente nem de outro plano).
+- o que está em "a_confirmar_com_a_equipe": diga que vai confirmar com a equipe e use acao = confirmar_com_equipe.
+- pedido fora do plano (não está incluso ou está em "nao_inclusos"): explique com leveza que é um serviço à parte, ofereça encaminhar para um orçamento e, se o cliente quiser, use acao = orcamento (resuma o pedido em motivo_handoff). nunca dê preço.
+- não prometa nada além do que está no plano.`;
+}
+
 export async function responderIA(contexto) {
   if (!iaLigada()) return { ok: false, motivo: 'desligada' };
   const uso = await usoDoMes();
@@ -40,7 +51,8 @@ export async function responderIA(contexto) {
   const sistema = `${typeof manual === 'string' && manual.trim() ? manual : MANUAL_IA_PADRAO}
 
 DADOS DO SISTEMA (confiáveis; use só estes):
-${JSON.stringify({ cliente: contexto.cliente, financeiro: contexto.financeiro, dentro_do_horario: contexto.dentro_horario, agora: contexto.agora, avisos: contexto.avisos }, null, 0)}
+${JSON.stringify({ cliente: contexto.cliente, plano_do_cliente: contexto.plano ? (contexto.plano.conhecido ? contexto.plano.regras : 'desconhecido') : 'desconhecido', financeiro: contexto.financeiro, dentro_do_horario: contexto.dentro_horario, agora: contexto.agora, avisos: contexto.avisos }, null, 0)}
+${regrasDoPlano(contexto.plano)}
 ${contexto.cliente && contexto.cliente.perfil !== 'responsavel' ? '\nATENÇÃO: este número NÃO é do responsável. Não fale de valores, cobranças, pagamentos ou contrato; diga que esse assunto é só com o responsável.' : ''}
 ${contexto.cliente && contexto.cliente.status === 'pausado' ? '\nO cliente está com os serviços PAUSADOS por pagamento em aberto. Se o assunto for entrega ou gravação, explique com leveza e ofereça o link de pagamento (só para o responsável).' : ''}`;
   // histórico vira mensagens alternadas; o texto do cliente fica marcado como conversa
