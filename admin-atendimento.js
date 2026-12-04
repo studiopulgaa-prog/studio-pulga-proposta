@@ -220,7 +220,7 @@
       nome: inp(k.nome, 'Nome da empresa'), nome_contato: inp(k.nome_contato, 'Nome de quem fala com a gente'), cnpj: inp(k.cnpj, 'só números'),
       email_responsavel: inp(k.email_responsavel, 'e-mail que recebe o código', 'email'), asaas_customer_id: inp(k.asaas_customer_id, 'cus_...'),
       clausula_atraso: inp(k.clausula_atraso, 'ex.: 5.4'), manual_gravacao_url: inp(k.manual_gravacao_url, 'https://... (PDF do manual)'),
-      drive_url: inp(k.drive_url, 'https://drive.google.com/...'), onboarding_url: inp(k.onboarding_url, 'https://formulario.studiopulga.com.br/...'),
+      drive_url: inp(k.drive_url, 'https://drive.google.com/drive/folders/...'), onboarding_url: inp(k.onboarding_url, 'https://formulario.studiopulga.com.br/...'),
       observacoes: inp(k.observacoes, '')
     };
     var venc = E('select', 'inp'); [['', '—'], ['10', 'dia 10'], ['20', 'dia 20']].forEach(function (o) { var op = E('option', null, o[1]); op.value = o[0]; if (String(k.vencimento_dia || '') === o[0]) op.selected = true; venc.appendChild(op); });
@@ -228,7 +228,7 @@
     var pa = E('select', 'inp'); [['1', 'sim (padrão do contrato)'], ['0', 'não pausar automaticamente']].forEach(function (o) { var op = E('option', null, o[1]); op.value = o[0]; if ((k.pausa_automatica === false ? '0' : '1') === o[0]) op.selected = true; pa.appendChild(op); });
     var se = E('select', 'inp'); var op0 = E('option', null, '—'); op0.value = ''; se.appendChild(op0);
     SENHAS.forEach(function (s) { var op = E('option', null, s.nicho); op.value = s.id; if (k.onboarding_senha_id === s.id) op.selected = true; se.appendChild(op); });
-    [['Empresa', F.nome], ['Contato principal', F.nome_contato], ['CNPJ', F.cnpj], ['E-mail do responsável', F.email_responsavel], ['Cliente no Asaas', F.asaas_customer_id], ['Vencimento', venc], ['Cláusula de atraso no contrato', F.clausula_atraso], ['Pausa automática no 6º dia', pa], ['Situação', st], ['Manual de gravação (link)', F.manual_gravacao_url], ['Pasta do Drive', F.drive_url], ['Formulário de onboarding (link)', F.onboarding_url], ['Senha do onboarding', se], ['Observações', F.observacoes]].forEach(function (x) { g.appendChild(campo(x[0], x[1])); });
+    [['Empresa', F.nome], ['Contato principal', F.nome_contato], ['CNPJ', F.cnpj], ['E-mail do responsável', F.email_responsavel], ['Cliente no Asaas', F.asaas_customer_id], ['Vencimento', venc], ['Cláusula de atraso no contrato', F.clausula_atraso], ['Pausa automática no 6º dia', pa], ['Situação', st], ['Manual de gravação (link)', F.manual_gravacao_url], ['Pasta do Drive (link)', F.drive_url], ['Formulário de onboarding (link)', F.onboarding_url], ['Senha do onboarding', se], ['Observações', F.observacoes]].forEach(function (x) { g.appendChild(campo(x[0], x[1])); });
     var bar = E('div', 'at-bar'); card.appendChild(bar);
     bar.appendChild(btn('at-mini', 'Buscar no Asaas pelo CNPJ', function () {
       api('asaas_buscar', {cnpj: F.cnpj.value}).then(function (r) {
@@ -242,7 +242,7 @@
     card.appendChild(btn('btn-main', 'Salvar cliente', function () {
       var d = {id: k.id, vencimento_dia: venc.value || null, status: st.value, pausa_automatica: pa.value === '1', onboarding_senha_id: se.value || null};
       Object.keys(F).forEach(function (n) { d[n] = F[n].value.trim(); });
-      api('cliente_salvar', {cliente: d}).then(function (r) { if (!r.ok) return msg(r.erro, true); msg('Cliente salvo.'); CLI.lista = []; if (!k.id) formCliente(r.cliente); else fimForm(); });
+      api('cliente_salvar', {cliente: d}).then(function (r) { if (!r.ok) return msg(r.erro, true); msg('Cliente salvo.' + (r.drive && r.drive.enviados ? ' ' + r.drive.enviados + (r.drive.enviados === 1 ? ' arquivo que esperava a pasta foi' : ' arquivos que esperavam a pasta foram') + ' para o Drive.' : '')); CLI.lista = []; if (!k.id) formCliente(r.cliente); else fimForm(); });
     }));
     if (!k.id) return;
     // números

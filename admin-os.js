@@ -526,6 +526,7 @@
     }));
     var link = function (u, ico, t) { if (!u) return; var a = E('a', 'os-btn'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.appendChild(I(ico)); a.appendChild(E('span', null, t)); ac.appendChild(a); };
     link(c.drive_url, 'folder', 'Drive'); link(c.manual_gravacao_url, 'link', 'Manual');
+    if (window.atApp && window.atApp.sugerir) ac.appendChild(BI('os-btn', 'chat', 'Sugerir resposta', function () { window.atApp.sugerir(c.id); }));
     if (EU() === 'isaque') ac.appendChild(BI('os-btn', 'edit', 'Editar cadastro', function () { drawerCadastro(Object.assign({}, c, {id: c.id})); }));
     // abas
     var tabs = E('div', 'os-tabs'); tabs.setAttribute('role', 'tablist'); w.appendChild(tabs);
@@ -558,6 +559,7 @@
     dl(w, [['Contato', c.contato], ['Vencimento', c.vencimento_dia ? 'dia ' + c.vencimento_dia : ''], ['CNPJ', c.cnpj ? c.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : ''], ['E-mail do responsável', c.email_responsavel], ['Asaas', c.asaas_customer_id], ['Cliente desde', c.criado_em ? new Date(c.criado_em).toLocaleDateString('pt-BR') : ''], ['Observações', c.observacoes]]);
     blocoPlano(w, c);
     blocoExcecoes(w, c);
+    blocoDrive(w, c, r.drive);
     var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, 'Números no WhatsApp')); hd.appendChild(E('span', null, String(r.contatos.length))); w.appendChild(hd);
     var L = E('div', 'os-list'); w.appendChild(L);
     if (!r.contatos.length) vazio(L, 'Nenhum número cadastrado.');
@@ -607,6 +609,27 @@
     var st = E('p', 'os-plano-tr'); st.setAttribute('aria-live', 'polite'); lin.appendChild(st);
   }
   var MARC = {stories_sem_aprovacao: 'Stories sem aprovação', sem_marcar_arquitetos: 'Não marcar @ de arquitetos (só menção oculta)'};
+  // material enviado ao suporte → <pasta do cliente>/Stories/AAAA-MM-DD (conta de serviço do Google)
+  function blocoDrive(w, c, d) {
+    d = d || {};
+    var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, 'Material do suporte (Drive)')); w.appendChild(hd);
+    var cx = E('div', 'os-plano'); w.appendChild(cx);
+    var f = d.fila || {};
+    dl(cx, [
+      ['Pasta do Drive', d.pasta_id ? 'cadastrada (ID ' + d.pasta_id + ')' : c.drive_url ? 'o link cadastrado não é de uma pasta' : 'não cadastrada'],
+      ['Onde o material cai', d.pasta_id ? 'Stories › AAAA-MM-DD, com CONTEXTO.txt' : ''],
+      ['Esperando a pasta', f.sem_pasta ? f.sem_pasta + (f.sem_pasta === 1 ? ' arquivo' : ' arquivos') : ''],
+      ['Na fila para o Drive', f.fila ? f.fila + (f.fila === 1 ? ' arquivo' : ' arquivos') : ''],
+    ]);
+    if (!d.pasta_id) cx.appendChild(E('p', 'os-plano-tr', EU() === 'isaque' ? 'Cole o link da pasta do cliente em "Editar cadastro" › Pasta do Drive (link). Fotos, vídeos e documentos que o cliente mandar ao suporte vão para lá.' : 'Peça ao Isaque para cadastrar a pasta do Drive deste cliente.'));
+    if (EU() !== 'isaque') return;
+    if (!d.configurado) { cx.appendChild(E('p', 'os-plano-tr', 'A conta de serviço do Google ainda não está ligada (variável GOOGLE_SERVICE_ACCOUNT_JSON no Vercel).')); return; }
+    var lin = E('div', 'os-plano-ac'); cx.appendChild(lin);
+    lin.appendChild(E('p', 'os-plano-tr', 'Compartilhe a pasta do cliente como Editor com a conta de serviço:'));
+    var em = E('p', 'os-drive-em', d.conta || ''); lin.appendChild(em);
+    var bc = B('os-btn sm', 'Copiar e-mail da conta', function () { (navigator.clipboard ? navigator.clipboard.writeText(d.conta) : Promise.reject()).then(function () { msg('E-mail da conta de serviço copiado.'); }, function () { prompt('Copie:', d.conta); }); });
+    lin.appendChild(bc);
+  }
   function blocoExcecoes(w, c) {
     var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, 'Exceções combinadas')); w.appendChild(hd);
     var cx = E('div', 'os-plano-ac os-exc'); w.appendChild(cx);

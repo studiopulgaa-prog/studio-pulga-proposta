@@ -10,6 +10,7 @@ import { kbAtiva, kbPorChave, kbParaIA, excecoesDe } from './_kb.js';
 import { abertosDoCliente, pixCopiaCola, notaFiscal, ultimosPagos, brl, dataBR, asaasConfigurado } from './_asaas.js';
 import { pushMensagem, notificar, previaSegura } from './_push.js';
 import { planoDoCliente } from './_planos.js';
+import * as DR from './_drive.js';
 import { MENU_PADRAO, MENU_CLIENTE, MENU_VISITANTE, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, SITE_STUDIO, COMO_TRABALHAR_URL } from './_watextos.js';
 
 const H = 3600 * 1000;
@@ -61,7 +62,7 @@ export async function proximaAbertura(ms = Date.now()) {
   return { dia: null, texto: 'no próximo dia útil' };
 }
 const quandoVolta = async () => (await proximaAbertura()).texto;
-async function horarioTexto() {
+export async function horarioTexto() {
   const h = (await config('horario', HORARIO_PADRAO)) || HORARIO_PADRAO, d = (h.dias || HORARIO_PADRAO.dias).slice().sort();
   const dias = d.length >= 7 ? 'todos os dias' : d.join() === '1,2,3,4,5' ? 'segunda a sexta' : d.join() === '1,2,3,4,5,6' ? 'segunda a sábado' : d.map((x) => NOME_DIA[x]).join(', ');
   return `${dias}, das ${h.inicio ?? 9}h às ${h.fim ?? 18}h`;
@@ -196,6 +197,7 @@ async function receberCodigo(conv, estado, t, contato) {
   await upd('wa_conversas', { id: conv.id }, { cliente_id: c.cliente_id, estado_fluxo: { passo: null }, menu_dia: diaBR(), updated_at: agoraIso() });
   const conv2 = { ...conv, cliente_id: c.cliente_id };
   await diz(conv2, (await txt('codigo_ok', { nome: primeiro(ct && ct.nome) || primeiro(cli && cli.nome_contato) || '' })).replace(', !', '!'));
+  await diz(conv2, await txt('boas_vindas_como', { link: COMO_TRABALHAR_URL }));
   return menuCliente(conv2, '');
 }
 
@@ -247,6 +249,34 @@ async function urgencia(conv, cli, t) {
   await notificar({ titulo: 'URGENTE · ' + String(quem).slice(0, 40), corpo: previaSegura(t), url: '/atendimento.html#c=' + conv.id, tag: 'u' + conv.id });
   await avisarEquipe('URGENTE fora do horário: ' + String(t).slice(0, 120), quem);
   return diz(conv, await txt('urgencia_ok'), 'sistema');
+}
+
+// ---------- material enviado (os 4 dados vão para o CONTEXTO.txt da pasta do dia) ----------
+const listaFalta = (F) => { const L = F.map((k) => DR.NOMES_DADOS[k]); return L.length <= 1 ? L.join('') : L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1]; };
+async function respostaMaterial(conv, cli, e, estado) {
+  const agora = Date.now(), dia = DR.diaBR();
+  const lote = estado.lote && estado.lote.ate > agora && estado.lote.dia === dia ? { ...estado.lote } : { dia, textos: [], rodadas: 0, respondeu: 0 };
+  if (e.texto) lote.textos = (lote.textos || []).concat(String(e.texto).slice(0, 500)).slice(-12);
+  lote.ate = agora + 3 * H;
+  const falta = DR.faltando(DR.dadosEncontrados(lote.textos));
+  lote.aguardando = falta.length > 0;
+  const rajada = lote.respondeu && agora - lote.respondeu < 3 * 60000;   // vários arquivos seguidos: uma resposta só
+  if (!rajada) lote.respondeu = agora;
+  await upd('wa_conversas', { id: conv.id }, { estado_fluxo: { ...estado, lote }, menu_dia: diaBR(), updated_at: agoraIso() });
+  if (rajada) return null;
+  const doc = e.tipo === 'document';
+  if (!falta.length) return diz(conv, await txt(doc ? 'material_ok' : 'material_ok_comprimido'));
+  return diz(conv, await txt(doc ? 'material_falta' : 'material_falta_comprimido', { faltam: listaFalta(falta) }));
+}
+async function respostaLote(conv, cli, t, estado) {
+  const lote = { ...estado.lote, textos: (estado.lote.textos || []).concat(t.slice(0, 500)).slice(-12), rodadas: (estado.lote.rodadas || 0) + 1 };
+  try { await DR.anotarContexto(cli, lote.dia, 'cliente: ' + t); } catch (err) { console.error('contexto', err && err.message); }
+  const falta = DR.faltando(DR.dadosEncontrados(lote.textos));
+  lote.aguardando = falta.length > 0 && lote.rodadas < 2;   // pergunta no máximo 2 vezes
+  await salvarEstado(conv, { ...estado, lote });
+  if (!falta.length) return diz(conv, await txt('material_anotado'));
+  if (!lote.aguardando) return diz(conv, await txt('material_fim'));
+  return diz(conv, await txt('material_anotado_falta', { faltam: listaFalta(falta) }));
 }
 
 // ---------- IA ----------
@@ -332,7 +362,8 @@ function extrair(msg) {
     return { tipo, id: r.id || '', texto: r.title || '' };
   }
   if (tipo === 'button') return { tipo, id: (msg.button && msg.button.payload) || '', texto: (msg.button && msg.button.text) || '' };
-  if (['image', 'video', 'document', 'sticker'].includes(tipo)) return { tipo, midia: true, texto: (msg[tipo] && msg[tipo].caption) || '' };
+  if (['image', 'video', 'document'].includes(tipo)) { const m = msg[tipo] || {}; return { tipo, midia: true, texto: m.caption || '', info: m.id ? { id: m.id, tipo, mime: m.mime_type || null, nome: m.filename || null } : null }; }
+  if (tipo === 'sticker') return { tipo, midia: true, texto: '' };
   if (tipo === 'audio') return { tipo, audio: true, texto: '' };
   return { tipo: tipo || 'desconhecido', texto: '' };
 }
@@ -341,7 +372,7 @@ function extrair(msg) {
 export async function processarMensagem(msg, nomeWa) {
   const ctx = {};
   try { return await fluxoMensagem(msg, nomeWa, ctx); }
-  finally { if (ctx.push) await ctx.push.catch(() => {}); }
+  finally { if (ctx.push) await ctx.push.catch(() => {}); if (ctx.drive) await ctx.drive.catch((e) => console.error('drive', e && e.message)); }
 }
 async function fluxoMensagem(msg, nomeWa, ctx) {
   if (!msg || !msg.id || !msg.from) return;
@@ -365,6 +396,19 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     return;
   }
   if (estado.avisou_bloqueio) await salvarEstado(conv, { ...estado, avisou_bloqueio: false, bloqueado_ate: null });
+
+  // material (foto, vídeo, documento) de número VERIFICADO vai para o Drive do cliente, mesmo com a equipe atendendo.
+  // Número não verificado: não salva nada (o fluxo de visitante pede a verificação por CNPJ).
+  if (e.info && contato && contato.ativo && contato.cliente_id && contato.verificado_em && Date.parse(contato.verificado_em) >= Date.now() - REVALIDAR_DIAS * 24 * H) {
+    const cliM = await um('wa_clientes', { id: contato.cliente_id });
+    if (cliM && cliM.status !== 'encerrado' && cliM.rascunho !== true) {
+      try {
+        const row = await DR.enfileirar({ cli: cliM, conv, msgId: msg.id, media: e.info, legenda: e.texto });
+        if (row && row.status === 'pendente') ctx.drive = DR.processar(row, Date.now() + 45000);
+        else if (row) await DR.avisoNoApp(cliM, row.dia, conv.id);
+      } catch (err) { console.error('fila drive', err && err.message); }   // sem o SQL da fase B: segue sem salvar
+    }
+  }
 
   // equipe atendendo: a IA fica quieta (volta sozinha depois do prazo)
   if (conv.modo === 'humano') {
@@ -403,6 +447,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     if (e.id === 'v_cliente' || /\b(sou cliente|ja sou cliente|já sou cliente)\b/i.test(t)) return pedirCnpj(conv, estado);
     if (e.id === 'v_equipe' || pedeHumano(t)) return handoff(conv, { motivo: 'visitante pediu para falar com a equipe' + (t ? ': "' + t.slice(0, 80) + '"' : ''), cliente: null });
     if (cnpjValido(t)) return receberCnpj(conv, { ...estado, passo: 'cnpj' }, t);
+    if (e.midia && e.tipo !== 'sticker') { await diz(conv, await txt('midia_nao_verificado')); return menuVisitante(conv); }
     if (contato && contato.cliente_id && !contato.verificado_em) return pedirCnpj(conv, estado);
     return menuVisitante(conv);
   }
@@ -414,6 +459,8 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
   }
   const nome = primeiro(contato.nome || cli.nome_contato || '');
   const hoje = diaBR();
+  if (e.tipo === 'sticker') return null;
+  if (e.info) return respostaMaterial(conv, cli, e, estado);
   if (conv.menu_dia !== hoje && !e.id) {
     await upd('wa_conversas', { id: conv.id }, { menu_dia: hoje });
     await menuCliente(conv, nome);
@@ -422,7 +469,6 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
   if (/^menu$/i.test(t)) return menuCliente(conv, nome);
 
   if (e.audio) return diz(conv, await txt('audio'));
-  if (e.midia && !t) return diz(conv, await txt(e.tipo === 'document' ? 'midia_documento' : 'midia'));
 
   switch (e.id) {
     case 'm_plano': return diz(conv, 'me conta sua dúvida sobre o plano ou o conteúdo 💫');
@@ -435,6 +481,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     default: break;
   }
   if (pedeHumano(t)) return handoff(conv, { motivo: 'pedido do cliente: "' + t.slice(0, 100) + '"', cliente: cli });
+  if (t && !e.id && estado.lote && estado.lote.aguardando && estado.lote.ate > Date.now() && !/\?\s*$/.test(t) && !FINANCEIRO.test(t)) return respostaLote(conv, cli, t, estado);
   if (FINANCEIRO.test(t) && contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
   if (!t) return menuCliente(conv, nome);
   if (!iaLigada()) {

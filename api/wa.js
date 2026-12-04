@@ -10,12 +10,13 @@ import { sessao } from './_seg.js';
 import * as OS from './_os.js';
 import { get, um, ins, upd, del, contar, agoraIso, config as cfg, salvarConfig, primeiraVez, alerta, mascTel } from './_wadb.js';
 import { assinaturaOk, atualizarStatus, texto, template, listarTemplates, criarTemplate, normTel, ativo as waAtivo, configurado as waConfigurado } from './_wa.js';
-import { processarMensagem, processarEco, cnpjValido, handoff } from './_atendimento.js';
+import { processarMensagem, processarEco, cnpjValido, handoff, horarioTexto } from './_atendimento.js';
 import { rodarRegua, eventoAsaas, hojeBR, diasDesde } from './_regua.js';
 import { clientePorCnpj, abertosEntre, asaasConfigurado, brl, dataBR } from './_asaas.js';
-import { iaLigada, usoDoMes, limiteMensal, MODELO, MODELOS, IA_PADRAO, iaConfig } from './_waia.js';
+import { iaLigada, usoDoMes, limiteMensal, MODELO, MODELOS, IA_PADRAO, iaConfig, sugerirIA } from './_waia.js';
 import * as KB from './_kb.js';
-import { TEMPLATES, templateParaMeta, MANUAL_IA_PADRAO, MENU_PADRAO, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO } from './_watextos.js';
+import * as DR from './_drive.js';
+import { TEMPLATES, templateParaMeta, MANUAL_IA_PADRAO, MENU_PADRAO, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, WHATSAPP_SUPORTE_PADRAO } from './_watextos.js';
 import { emailValido } from './_resend.js';
 import * as CS from './_clicksign.js';
 import * as PL from './_planos.js';
@@ -71,11 +72,14 @@ async function cronRegua(req, res) {
   if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ ok: false });
   const simular = (req.query || {}).simular === '1';
   try {
+    const inicio = Date.now();
     const r = await rodarRegua({ simularSomente: simular });
     // conversas com a equipe há mais de 24h sem resposta voltam para a IA (o cliente nunca fica sem resposta)
     if (!simular) {
       const L = await get('wa_conversas', { modo: 'humano', 'humano_ate<': agoraIso() }, null, 200);
       for (const c of (L || [])) { await upd('wa_conversas', { id: c.id }, { modo: 'ia', humano_ate: null }); }
+      // material do suporte que não subiu para o Drive: nova tentativa (até 3 por arquivo; depois, alerta para a equipe)
+      try { r.drive = await DR.processarFila({ prazo: inicio + 55000 }); } catch (e) { r.drive = { erro: 'fila indisponível' }; }
     }
     return res.json(r);
   } catch (e) { console.error('regua', e && e.message); return res.status(500).json({ ok: false, erro: 'erro interno' }); }
@@ -156,6 +160,24 @@ async function admin(req, res, b) {
         return res.json({ ...r, ia: { ligada: iaLigada(), ia_ativa: process.env.IA_ATIVA === 'true', chave: !!process.env.ANTHROPIC_API_KEY, ...c, padrao: IA_PADRAO, modelos: Object.keys(MODELOS).map((k) => ({ id: k, nome: MODELOS[k].nome })), gasto_usd: Number(uso.custo_usd || 0), limite_usd: limiteMensal() } });
       }
       case 'kb_salvar': return res.json(await KB.kbSalvar(u, b.item));
+      // ----- "Sugerir resposta" para os grupos (Isaque e Ju): nada é enviado, só aparece para copiar
+      case 'sugerir': {
+        if (!UUID.test(String(b.cliente_id || ''))) return res.json({ ok: false, erro: 'escolha o cliente' });
+        const pergunta = txt(b.pergunta, 2000); if (pergunta.length < 3) return res.json({ ok: false, erro: 'cole a pergunta do cliente' });
+        const cli = await um('wa_clientes', { id: b.cliente_id }); if (!cli) return res.json({ ok: false, erro: 'cliente não encontrado' });
+        const plano = await PL.planoDoCliente(cli);
+        const base = await KB.kbAtiva(plano.conhecido ? plano.codigo : null);
+        const exc = KB.excecoesDe(cli);
+        const excecoes = exc.tem ? exc.lista.concat(exc.texto ? [exc.texto] : []) : [];
+        const achados = KB.buscarKb(base, pergunta).slice(0, 3).map((r) => ({ tema: r.tema, resposta: r.resposta, encaminhar: !!r.encaminhar }));
+        if (iaLigada()) {
+          const r = await sugerirIA({ cliente: { empresa: cli.nome }, plano, base: KB.kbParaIA(base), excecoes: exc, pergunta });
+          if (r.ok) return res.json({ ok: true, modo: 'ia', resposta: r.resposta, passar_para_equipe: r.passar_para_equipe, observacao: r.observacao, excecoes, plano: plano.conhecido ? PL.NOMES[plano.codigo] : null, alternativas: achados });
+          // IA falhou ou no limite: cai na busca da base
+          return res.json({ ok: true, modo: 'busca', aviso: 'a IA não respondeu agora (' + r.motivo + '): mostrei a resposta padrão mais próxima', resposta: achados[0] ? achados[0].resposta : '', tema: achados[0] ? achados[0].tema : null, passar_para_equipe: !!(achados[0] && achados[0].encaminhar), excecoes, plano: plano.conhecido ? PL.NOMES[plano.codigo] : null, alternativas: achados.slice(1) });
+        }
+        return res.json({ ok: true, modo: 'busca', resposta: achados[0] ? achados[0].resposta : '', tema: achados[0] ? achados[0].tema : null, passar_para_equipe: !!(achados[0] && achados[0].encaminhar), excecoes, plano: plano.conhecido ? PL.NOMES[plano.codigo] : null, alternativas: achados.slice(1) });
+      }
       case 'kb_excluir': return res.json(await KB.kbExcluir(b.id));
       case 'excecoes_salvar': {
         if (!UUID.test(String(b.cliente_id || ''))) return res.json({ ok: false, erro: 'id' });
@@ -263,7 +285,10 @@ async function admin(req, res, b) {
           const r = await upd('wa_clientes', { id }, { ...v.dados, updated_at: agoraIso() });
           // trocou o e-mail do responsável: todos os números revalidam
           if (antes && antes.email_responsavel !== v.dados.email_responsavel) await upd('wa_contatos', { cliente_id: id }, { verificado_em: null });
-          return res.json({ ok: true, cliente: r });
+          // cadastrou/trocou a pasta do Drive: o material que estava esperando sobe agora (o resto, na rotina diária)
+          let drive = null;
+          if (r && DR.pastaId(r.drive_url) && (!antes || DR.pastaId(antes.drive_url) !== DR.pastaId(r.drive_url))) { try { drive = await DR.processarFila({ clienteId: id, prazo: Date.now() + 35000 }); } catch (e) { /* sem o SQL da fase B */ } }
+          return res.json({ ok: true, cliente: r, drive });
         }
         if (await um('wa_clientes', { cnpj: v.dados.cnpj })) return res.json({ ok: false, erro: 'já existe um cliente com este CNPJ' });
         return res.json({ ok: true, cliente: await ins('wa_clientes', v.dados) });
@@ -368,6 +393,32 @@ async function admin(req, res, b) {
   }
 }
 
+// ---------------- página pública /como-trabalhar.html ----------------
+// devolve só o que a página mostra: as respostas da base dessas seções (ativas e que valem para todos) e a tabela dos planos
+// (campos "a confirmar" saem vazios; observações e fontes internas não saem)
+const COMO_SECOES = ['diaria', 'remarcar_diaria', 'diaria_adicional', 'raio', 'prazos', 'revisoes', 'aprovacao', 'enviar_material', 'recesso', 'feriados', 'horario'];
+const COMO_CAMPOS = ['diarias_mes', 'horas_por_diaria', 'posts_feed_semana', 'stories', 'design', 'artes_tematicas', 'drone', 'analise_semanal', 'reuniao_mensal', 'revisoes_por_material'];
+async function comoTrabalhar(req, res) {
+  if (req.method !== 'GET') return res.status(405).json({ ok: false });
+  const secoes = {};
+  try {
+    const L = (await KB.kbTodas()).lista || [];
+    for (const k of L) if (k.chave && COMO_SECOES.includes(k.chave) && k.ativo !== false && !(Array.isArray(k.planos) && k.planos.length)) secoes[k.chave] = { tema: k.tema, resposta: k.resposta };
+  } catch (e) { /* sem a base: a página mostra o contato */ }
+  let planos = [];
+  try {
+    planos = (await PL.regrasTodas()).map((p) => {
+      const ac = Array.isArray(p.a_confirmar) ? p.a_confirmar : [], o = { plano: p.plano, nome: p.nome };
+      for (const c of COMO_CAMPOS) o[c] = ac.includes(c) ? null : (p[c] === undefined ? null : p[c]);
+      return o;
+    });
+  } catch (e) { /* sem a tabela de planos */ }
+  const sup = normTel(await cfg('whatsapp_suporte', WHATSAPP_SUPORTE_PADRAO)) || WHATSAPP_SUPORTE_PADRAO;
+  let horario = 'segunda a sexta, das 9h às 18h'; try { horario = await horarioTexto(); } catch (e) { /* padrão */ }
+  res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+  return res.status(200).json({ ok: true, secoes, planos, horario, suporte: sup });
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const r = (req.query || {}).r;
@@ -375,6 +426,7 @@ export default async function handler(req, res) {
   if (r === 'asaas') return webhookAsaas(req, res);
   if (r === 'regua') return cronRegua(req, res);
   if (r === 'clicksign') return CS.webhook(req, res, corpoCru);
+  if (r === 'como') return comoTrabalhar(req, res);
   if (r === 'admin') {
     if (req.method !== 'POST') return res.status(405).json({ ok: false });
     let b = {}; try { b = JSON.parse((await corpoCru(req)) || '{}'); } catch (e) { return res.status(400).json({ ok: false }); }

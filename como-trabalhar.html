@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Como trabalhar com o Studio · Studio Pulga</title>
+<meta name="description" content="Diária, prazos, revisões, aprovação, envio de material, recesso e o que muda em cada plano do Studio Pulga.">
+<meta name="theme-color" content="#6E2C14">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@700;900&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--tc:#6E2C14;--tc2:#8A3B1E;--cr:#F4EADD;--cr2:#EADCCB;--card:#FFFBF6;--tx:#2A1A12;--tx2:#6B5246;--ok:#2F6B3C;--no:#9A3A26;--r:18px;}
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;}
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto;}}
+  body{background:var(--cr);color:var(--tx);font-family:'Outfit',system-ui,sans-serif;font-size:16.5px;line-height:1.55;}
+  a{color:var(--tc);}
+  .wrap{max-width:860px;margin:0 auto;padding:0 18px;}
+  header{background:var(--tc);color:var(--cr);padding:calc(26px + env(safe-area-inset-top)) 0 34px;border-radius:0 0 28px 28px;}
+  .logo{font-family:'League Spartan',sans-serif;font-weight:900;font-size:17px;letter-spacing:-.02em;opacity:.9;}
+  h1{font-family:'League Spartan',sans-serif;font-weight:900;font-size:clamp(32px,8.5vw,52px);line-height:1.02;letter-spacing:-.03em;margin:22px 0 10px;}
+  .sub{font-size:17px;max-width:560px;opacity:.92;}
+  nav{position:sticky;top:0;z-index:5;background:rgba(244,234,221,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--cr2);}
+  nav .wrap{display:flex;gap:8px;overflow-x:auto;padding-top:10px;padding-bottom:10px;scrollbar-width:none;}
+  nav .wrap::-webkit-scrollbar{display:none;}
+  nav a{flex:none;text-decoration:none;color:var(--tc);background:var(--card);border:1px solid var(--cr2);border-radius:999px;padding:9px 14px;font-weight:600;font-size:14.5px;min-height:40px;display:flex;align-items:center;}
+  nav a:focus-visible,.btn:focus-visible{outline:3px solid var(--tc);outline-offset:2px;}
+  main{padding:22px 0 40px;}
+  section{background:var(--card);border-radius:var(--r);padding:22px 20px;margin:0 0 14px;box-shadow:0 1px 0 rgba(110,44,20,.06);scroll-margin-top:72px;}
+  h2{font-family:'League Spartan',sans-serif;font-weight:900;font-size:24px;letter-spacing:-.02em;color:var(--tc);margin-bottom:10px;line-height:1.15;}
+  .k{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--tx2);margin-bottom:4px;}
+  .t{white-space:pre-line;margin:0 0 12px;}
+  .t:last-child{margin-bottom:0;}
+  .t + .t{padding-top:12px;border-top:1px dashed var(--cr2);}
+  .sk{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--cr2),#F3E8DA,var(--cr2));background-size:200% 100%;animation:sk 1.2s infinite;margin:8px 0;}
+  @keyframes sk{to{background-position:-200% 0;}}
+  @media (prefers-reduced-motion:reduce){.sk{animation:none;}}
+  .aviso{background:#FBE9E4;color:var(--no);border-radius:12px;padding:12px 14px;margin-bottom:14px;}
+  /* tabela dos planos: tabela no computador, cartões no celular */
+  table{width:100%;border-collapse:collapse;font-size:15px;}
+  th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--cr2);vertical-align:top;}
+  thead th{font-family:'League Spartan',sans-serif;font-weight:900;color:var(--tc);font-size:16px;}
+  tbody th{font-weight:600;color:var(--tx2);width:34%;}
+  .sim{color:var(--ok);font-weight:600;}
+  .nao{color:var(--tx2);}
+  .nota{font-size:13.5px;color:var(--tx2);margin-top:10px;}
+  @media (max-width:640px){
+    table,thead,tbody,tr,th,td{display:block;width:100%;}
+    thead{display:none;}
+    tbody tr{border:1px solid var(--cr2);border-radius:14px;padding:6px 12px;margin-bottom:10px;background:#fff;}
+    tbody th{border:none;padding:8px 0 2px;color:var(--tc);font-weight:600;}
+    tbody td{border:none;padding:2px 0 4px;display:flex;justify-content:space-between;gap:12px;}
+    tbody td::before{content:attr(data-p);color:var(--tx2);font-size:14px;}
+  }
+  .contato{background:var(--tc);color:var(--cr);}
+  .contato h2{color:var(--cr);}
+  .btn{display:inline-flex;align-items:center;gap:8px;background:var(--cr);color:var(--tc);text-decoration:none;font-weight:600;border-radius:999px;padding:12px 20px;min-height:48px;margin-top:12px;}
+  footer{text-align:center;color:var(--tx2);font-size:13.5px;padding:8px 0 calc(28px + env(safe-area-inset-bottom));}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="logo">studio pulga</div>
+    <h1>Como trabalhar com o Studio</h1>
+    <p class="sub">Tudo o que você precisa saber para a gente fazer o melhor conteúdo juntos: diária, prazos, revisões, aprovação, envio de material e recesso.</p>
+  </div>
+</header>
+<nav aria-label="Seções"><div class="wrap" id="nav"></div></nav>
+<main class="wrap" id="conteudo" aria-busy="true">
+  <section><div class="sk"></div><div class="sk" style="width:80%"></div><div class="sk" style="width:60%"></div></section>
+  <section><div class="sk"></div><div class="sk" style="width:70%"></div></section>
+</main>
+<footer class="wrap">Studio Pulga · Praia Grande, SP</footer>
+<script>
+(function () {
+  'use strict';
+  var SECOES = [
+    {id: 'diaria', t: 'Diária', k: ['diaria', 'remarcar_diaria', 'diaria_adicional']},
+    {id: 'raio', t: 'Raio de cobertura', k: ['raio']},
+    {id: 'prazos', t: 'Prazos de entrega', k: ['prazos']},
+    {id: 'revisoes', t: 'Revisões', k: ['revisoes']},
+    {id: 'aprovacao', t: 'Aprovação (Trello e WhatsApp)', k: ['aprovacao']},
+    {id: 'material', t: 'Como enviar material', k: ['enviar_material']},
+    {id: 'recesso', t: 'Recesso e feriados', k: ['recesso', 'feriados']},
+    {id: 'horario', t: 'Horário de atendimento', k: ['horario']},
+    {id: 'planos', t: 'O que muda por plano', planos: true},
+    {id: 'contato', t: 'Contato do suporte', contato: true}
+  ];
+  var LINHAS = [
+    ['diarias_mes', 'Diárias de captação por mês', function (v) { return v + (Number(v) === 1 ? ' diária' : ' diárias'); }],
+    ['horas_por_diaria', 'Duração da diária', function (v) { return 'até ' + String(v).replace('.', ',') + 'h'; }],
+    ['posts_feed_semana', 'Posts no feed', function (v) { return Number(v) === 0 ? 'não inclui' : String(v).replace('.', ',') + ' por semana'; }],
+    ['stories', 'Stories', function (v) { return {nenhum: 'não inclui', repost: 'repost do que você envia', ilimitados: 'ilimitados'}[v] || ''; }],
+    ['design', 'Design gráfico (convite, placa, folder…)', null],
+    ['artes_tematicas', 'Artes de datas, feriados e aniversários', null],
+    ['drone', 'Drone', null],
+    ['analise_semanal', 'Análise semanal', null],
+    ['reuniao_mensal', 'Reunião mensal', null],
+    ['revisoes_por_material', 'Revisões por material', function (v) { return 'até ' + v; }]
+  ];
+  var CURTO = {v1: 'V1', p1: 'Plano 01', p2: 'Plano 02', p3: 'Plano 03'};
+  function E(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function tel(n) { var d = String(n || '').replace(/\D/g, ''); var m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d); return m ? '(' + m[1] + ') ' + m[2] + '-' + m[3] : d; }
+  function secao(s) {
+    var el = E('section'); el.id = s.id; el.setAttribute('aria-labelledby', s.id + '-h');
+    var h = E('h2', null, s.t); h.id = s.id + '-h'; el.appendChild(h); return el;
+  }
+  function tabelaPlanos(el, planos) {
+    var P = (planos || []).filter(function (p) { return LINHAS.some(function (l) { return p[l[0]] !== null && p[l[0]] !== undefined; }); });
+    if (!P.length) { el.appendChild(E('p', 't', 'Fale com a gente para saber o que está incluso no seu plano.')); return; }
+    var tb = E('table'); var th = E('thead'), tr = E('tr'); tr.appendChild(E('th', null, ''));
+    P.forEach(function (p) { var c = E('th', null, CURTO[p.plano] || p.nome); c.scope = 'col'; tr.appendChild(c); }); th.appendChild(tr); tb.appendChild(th);
+    var bd = E('tbody'); var temVazio = false;
+    LINHAS.forEach(function (l) {
+      var r = E('tr'); var h = E('th', null, l[1]); h.scope = 'row'; r.appendChild(h);
+      P.forEach(function (p) {
+        var v = p[l[0]], td = E('td'); td.setAttribute('data-p', CURTO[p.plano] || p.nome);
+        if (v === null || v === undefined) { td.textContent = 'consulte'; td.className = 'nao'; temVazio = true; }
+        else if (l[2]) td.textContent = l[2](v);
+        else { td.textContent = v ? 'inclui' : 'não inclui'; td.className = v ? 'sim' : 'nao'; }
+        r.appendChild(td);
+      });
+      bd.appendChild(r);
+    });
+    tb.appendChild(bd); el.appendChild(tb);
+    if (temVazio) el.appendChild(E('p', 'nota', '"consulte": fale com a gente pelo suporte que a equipe confirma para o seu contrato.'));
+    el.appendChild(E('p', 'nota', 'Vale sempre o que está no seu contrato.'));
+  }
+  function contato(el, d) {
+    el.className = 'contato';
+    el.appendChild(E('p', 't', 'Dúvidas, material e pedidos: fale com a gente pelo WhatsApp do suporte' + (d.horario ? ', ' + d.horario : '') + '. Fora do horário, a resposta vem no próximo dia útil.'));
+    var a = E('a', 'btn', 'WhatsApp do suporte · ' + tel(d.suporte)); a.href = 'https://wa.me/' + String(d.suporte).replace(/\D/g, ''); a.rel = 'noopener'; el.appendChild(a);
+  }
+  function montar(d) {
+    var main = document.getElementById('conteudo'), nav = document.getElementById('nav');
+    main.textContent = ''; nav.textContent = '';
+    var sec = (d && d.secoes) || {}, vazio = !Object.keys(sec).length;
+    if (vazio) main.appendChild(E('p', 'aviso', 'Não consegui carregar as regras agora. Tente de novo em instantes ou fale com a gente pelo suporte.'));
+    SECOES.forEach(function (s) {
+      var tem = s.planos ? (d.planos || []).length : s.contato ? true : s.k.some(function (k) { return sec[k]; });
+      if (!tem) return;
+      var a = E('a', null, s.t.replace(/ \(.*\)$/, '')); a.href = '#' + s.id; nav.appendChild(a);
+      var el = secao(s);
+      if (s.planos) tabelaPlanos(el, d.planos);
+      else if (s.contato) contato(el, d);
+      else s.k.forEach(function (k) { if (!sec[k]) return; if (s.k.length > 1) el.appendChild(E('p', 'k', sec[k].tema)); el.appendChild(E('p', 't', sec[k].resposta)); });
+      main.appendChild(el);
+    });
+    main.setAttribute('aria-busy', 'false');
+    if (location.hash) { var alvo = document.getElementById(location.hash.slice(1)); if (alvo) alvo.scrollIntoView(); }
+  }
+  var FALLBACK = {secoes: {}, planos: [], horario: 'segunda a sexta, das 9h às 18h', suporte: '5513974201484'};
+  fetch('/api/como-trabalhar', {headers: {Accept: 'application/json'}})
+    .then(function (r) { return r.ok ? r.json() : FALLBACK; })
+    .then(function (d) { montar(d && d.ok ? d : FALLBACK); })
+    .catch(function () { montar(FALLBACK); });
+})();
+</script>
+</body>
+</html>

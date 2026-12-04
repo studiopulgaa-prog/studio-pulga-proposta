@@ -58,6 +58,7 @@
     var hd = E('div', 'ax-hd');
     var t = E('div'); t.appendChild(E('h1', 'ax-tt', 'Atendimento')); var sub = E('span', 'ax-sub', ''); sub.id = 'atSub'; t.appendChild(sub); hd.appendChild(t);
     var ac = E('div', 'ax-hd-ac');
+    ac.appendChild(B('ax-btn sm', 'Sugerir resposta', function () { sugerir(null); }, 'Sugerir resposta para o grupo de um cliente'));
     ac.appendChild(B('ax-ib', '⋯', menuApp, 'Mais opções'));
     hd.appendChild(ac); L.appendChild(hd);
     var net = E('div', 'ax-net', 'Sem conexão. As mensagens vão quando a internet voltar.'); net.id = 'atNet'; net.setAttribute('role', 'status'); L.appendChild(net);
@@ -160,6 +161,7 @@
     if (c.modo !== 'humano' || !c.atendente || (S.usuario && c.atendente !== S.usuario)) ac.appendChild(B('ax-btn sm pri', c.atendente && c.modo === 'humano' ? 'Assumir (está com ' + (NOMES[c.atendente] || c.atendente) + ')' : 'Assumir', function () { acao('assumir'); }));
     if (c.modo === 'humano') ac.appendChild(B('ax-btn sm', 'Devolver p/ IA', function () { acao('devolver'); }));
     if (c.estado !== 'resolvida') ac.appendChild(B('ax-btn sm', 'Resolver', function () { acao('resolver'); }));
+    if (c.cliente && c.cliente.id) ac.appendChild(B('ax-btn sm', 'Sugerir resposta', function () { sugerir(c.cliente.id); }, 'Sugerir resposta para o grupo deste cliente'));
     hd.appendChild(ac); R.appendChild(hd);
     var th = E('div', 'ax-th'); th.id = 'atTh'; th.setAttribute('role', 'log'); th.setAttribute('aria-live', 'polite'); R.appendChild(th);
     S.msgs.forEach(function (x) { th.appendChild(bolha(x)); });
@@ -169,8 +171,9 @@
   }
   function bolha(x) {
     if (x.interno) {
-      var n = E('div', 'ax-nota'); n.appendChild(E('span', 'ax-nota-r', 'Comentário interno · ' + (NOMES[x.autor] || 'equipe') + ' · ' + hora(x.em)));
-      n.appendChild(E('p', null, x.texto)); return n;
+      var sis = x.origem === 'sistema' && !x.autor;   // aviso automático (ex.: material salvo no Drive)
+      var n = E('div', 'ax-nota' + (sis ? ' sis' : '')); n.appendChild(E('span', 'ax-nota-r', (sis ? 'Aviso automático' : 'Comentário interno · ' + (NOMES[x.autor] || 'equipe')) + ' · ' + hora(x.em)));
+      n.appendChild(comLinks(x.texto)); return n;
     }
     var out = x.direcao === 'out', b = E('div', 'ax-b ' + (out ? 'out' : 'in') + (x.origem === 'ia' ? ' ia' : '') + (x.status === 'failed' ? ' err' : ''));
     if (out && x.origem === 'ia' && !x.autor) { var de = E('span', 'ax-b-de'); de.appendChild(E('span', 'ax-ia', 'IA')); de.appendChild(document.createTextNode(' resposta automática')); b.appendChild(de); }   // etiqueta das respostas geradas pela IA
@@ -249,6 +252,62 @@
     });
   }
   function reenviar() { S.pend.filter(function (p) { return p.erro; }).forEach(mandar); }
+  // texto com links do Drive clicáveis (só https://drive.google.com; o resto fica como texto)
+  function comLinks(t) {
+    var p = E('p'), s = String(t || ''), re = /https:\/\/drive\.google\.com\/[A-Za-z0-9_\-\/?=&.]+/g, i = 0, m;
+    while ((m = re.exec(s))) { p.appendChild(document.createTextNode(s.slice(i, m.index))); var a = E('a', null, 'abrir a pasta no Drive'); a.href = m[0]; a.target = '_blank'; a.rel = 'noopener noreferrer'; p.appendChild(a); i = m.index + m[0].length; }
+    p.appendChild(document.createTextNode(s.slice(i))); return p;
+  }
+  // ---- "Sugerir resposta" para os grupos: a pessoa cola a pergunta, escolhe o cliente e copia. Nada é enviado.
+  function sugerir(clienteId) {
+    var box = E('div', 'ax-rr ax-sg'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Sugerir resposta');
+    var hd = E('div', 'ax-rr-hd'); hd.appendChild(E('b', null, 'Sugerir resposta')); hd.appendChild(B('ax-ib', '×', fecha, 'Fechar')); box.appendChild(hd);
+    box.appendChild(E('p', 'ax-sg-d', 'Cole a pergunta que o cliente fez no grupo. A sugestão usa a base de respostas, o plano e as exceções do cliente. Nada é enviado: você copia e manda.'));
+    var lc = E('label', 'ax-sg-l', 'Cliente'); lc.htmlFor = 'atSgCli'; box.appendChild(lc);
+    var sel = E('select', 'ax-in'); sel.id = 'atSgCli'; var op0 = E('option', null, 'Carregando clientes…'); op0.value = ''; sel.appendChild(op0); box.appendChild(sel);
+    var lp = E('label', 'ax-sg-l', 'Pergunta do cliente'); lp.htmlFor = 'atSgPerg'; box.appendChild(lp);
+    var ta = E('textarea', 'ax-in'); ta.id = 'atSgPerg'; ta.rows = 3; ta.maxLength = 2000; ta.placeholder = 'ex.: dá pra gravar na obra de guarujá semana que vem?'; box.appendChild(ta);
+    var bt = B('ax-btn pri', 'Sugerir', function () {
+      if (!sel.value) { aviso('Escolha o cliente.', true); sel.focus(); return; }
+      if (ta.value.trim().length < 3) { aviso('Cole a pergunta do cliente.', true); ta.focus(); return; }
+      bt.disabled = true; limpa(res); res.appendChild(E('p', 'ax-sg-d', 'Pensando na resposta…'));
+      api('sugerir', {cliente_id: sel.value, pergunta: ta.value}).then(function (r) { bt.disabled = false; mostra(r); });
+    });
+    var ac = E('div', 'ax-rr-ac'); ac.appendChild(bt); box.appendChild(ac);
+    var res = E('div', 'ax-sg-r'); res.setAttribute('aria-live', 'polite'); box.appendChild(res);
+    function copia(t, b) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { aviso('Copiado. Agora é só colar no grupo.'); if (b) { b.textContent = 'Copiado'; setTimeout(function () { b.textContent = 'Copiar'; }, 1600); } }, function () { prompt('Copie:', t); }); }
+    function cartao(rot, texto, extra) {
+      var c = E('div', 'ax-sg-c'); c.appendChild(E('span', 'ax-sg-rot', rot)); var p = E('p', null, texto); c.appendChild(p);
+      if (extra) c.appendChild(extra);
+      var b = B('ax-btn sm', 'Copiar', function () { copia(texto, b); }, 'Copiar: ' + rot); c.appendChild(b); return c;
+    }
+    function mostra(r) {
+      limpa(res);
+      if (!r.ok) { res.appendChild(E('p', 'ax-sg-e', r.erro || 'Não foi possível sugerir agora.')); return; }
+      if (r.aviso) res.appendChild(E('p', 'ax-sg-d', r.aviso));
+      if (r.passar_para_equipe) res.appendChild(E('p', 'ax-sg-e', 'Assunto para a equipe tratar (negociação, cancelamento, valor ou reclamação). Não responda só com o texto.'));
+      if (r.resposta) res.appendChild(cartao(r.modo === 'ia' ? 'Sugestão da IA' : 'Resposta padrão' + (r.tema ? ' · ' + r.tema : ''), r.resposta, r.observacao ? E('span', 'ax-sg-o', 'Nota para a equipe: ' + r.observacao) : null));
+      else res.appendChild(E('p', 'ax-sg-d', 'Nenhuma resposta da base parece com essa pergunta. Responda você ou passe para o Isaque.'));
+      var info = [];
+      info.push('Plano: ' + (r.plano || 'a confirmar'));
+      if (r.excecoes && r.excecoes.length) info.push('Exceções deste cliente: ' + r.excecoes.join('; '));
+      res.appendChild(E('p', 'ax-sg-d', info.join(' · ')));
+      (r.alternativas || []).forEach(function (a) { res.appendChild(cartao('Também pode servir · ' + a.tema, a.resposta)); });
+    }
+    var fundo = E('div', 'ax-fundo'); fundo.addEventListener('click', fecha);
+    document.body.appendChild(fundo); document.body.appendChild(box);
+    var esc = function (ev) { if (ev.key === 'Escape') fecha(); }; document.addEventListener('keydown', esc);
+    var foco0 = document.activeElement;
+    function fecha() { box.remove(); fundo.remove(); document.removeEventListener('keydown', esc); if (foco0 && foco0.focus) try { foco0.focus(); } catch (e) { /* ok */ } }
+    api('clientes_os').then(function (r) {
+      limpa(sel);
+      var L = (r && r.ok && (r.lista || r.clientes)) || [];
+      var o = E('option', null, L.length ? 'Escolha o cliente' : 'Nenhum cliente cadastrado'); o.value = ''; sel.appendChild(o);
+      L.filter(function (c) { return c.status !== 'encerrado'; }).forEach(function (c) { var x = E('option', null, c.nome); x.value = c.id; sel.appendChild(x); });
+      if (clienteId) sel.value = clienteId;
+      (sel.value ? ta : sel).focus();
+    });
+  }
   function respostasRapidas() {
     var abre = function (L) {
       var box = E('div', 'ax-rr'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Respostas rápidas');
@@ -395,5 +454,5 @@
     root.appendChild(f); i.focus();
   }
 
-  window.atApp = {montar: montar, parar: parar, abrir: function (id) { if (S.root) abrir(id); }};
+  window.atApp = {montar: montar, parar: parar, abrir: function (id) { if (S.root) abrir(id); }, sugerir: sugerir};
 })();

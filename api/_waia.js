@@ -133,3 +133,54 @@ export function pedeHumano(txt) {
   const t = String(txt || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   return /\b(falar com (alguem|uma pessoa|atendente|humano|a equipe|a ju|o isaque)|atendente|humano|cancelar|cancelamento|rescindir|rescisao|reclama|insatisfeit|absurdo|desconto|negociar|parcelar|procon|advogad|processo judicial)/.test(t);
 }
+
+// ---------- "Sugerir resposta" (grupos dos clientes): a equipe cola a pergunta, a IA sugere; nada é enviado ----------
+const FERRAMENTA_SUGERIR = {
+  name: 'sugerir',
+  description: 'Sugere a resposta que a equipe vai copiar e mandar no grupo do cliente.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      resposta: { type: 'string', maxLength: 700, description: 'Texto pronto para colar no grupo, no tom do studio, em até 3 frases.' },
+      passar_para_equipe: { type: 'boolean', description: 'true se o assunto não deve ser respondido pelo texto (negociação, cancelamento, valor, reclamação séria ou fora do material).' },
+      observacao: { type: 'string', maxLength: 200, description: 'Nota curta só para a equipe (ex.: qual regra usou, o que confirmar). Pode ficar vazia.' },
+    },
+    required: ['resposta', 'passar_para_equipe'],
+  },
+};
+export async function sugerirIA({ cliente, plano, base, excecoes, pergunta }) {
+  if (!iaLigada()) return { ok: false, motivo: 'desligada' };
+  const uso = await usoDoMes();
+  if (Number(uso.custo_usd) >= limiteMensal()) return { ok: false, motivo: 'limite' };
+  const manual = await config('manual_ia', MANUAL_IA_PADRAO);
+  const cfgIA = await iaConfig();
+  const sistema = `${typeof manual === 'string' && manual.trim() ? manual : MANUAL_IA_PADRAO}
+
+${REGRAS_FIXAS}
+
+TAREFA: a equipe do studio colou uma pergunta que o cliente fez no GRUPO de WhatsApp dele. escreva a resposta que a equipe vai copiar e mandar. ela não é enviada automaticamente.
+- se o assunto for negociação, cancelamento, valor ou reclamação séria, ou não estiver no material: passar_para_equipe = true e escreva uma resposta curta e acolhedora dizendo que a equipe vai ver isso com cuidado (sem prometer nada).
+
+DADOS DO CLIENTE (só deste cliente): ${JSON.stringify({ empresa: cliente.empresa, plano_do_cliente: plano ? (plano.conhecido ? plano.regras : 'desconhecido') : 'desconhecido' }, null, 0)}
+${baseEExcecoes({ base, excecoes })}
+${regrasDoPlano(plano)}`;
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', signal: ctrl.signal,
+      headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: cfgIA.modelo, max_tokens: cfgIA.max_tokens, temperature: 0.4, system: sistema, messages: [{ role: 'user', content: 'pergunta do cliente no grupo:\n' + String(pergunta).slice(0, 2000) }], tools: [FERRAMENTA_SUGERIR], tool_choice: { type: 'tool', name: 'sugerir' } }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { console.error('ia sugerir', r.status, j && j.error && j.error.type); return { ok: false, motivo: 'erro_api' }; }
+    const u = j.usage || {}, pr = MODELOS[cfgIA.modelo] || MODELOS[MODELO];
+    const custo = (u.input_tokens || 0) * pr.entrada + (u.output_tokens || 0) * pr.saida;
+    try { await rpc('wa_uso_somar', { p_mes: mesAtual(), p_in: u.input_tokens || 0, p_out: u.output_tokens || 0, p_custo: custo }); } catch (e) { console.error('uso ia', e && e.message); }
+    const b = (j.content || []).find((c) => c.type === 'tool_use' && c.name === 'sugerir');
+    const inp = b && b.input;
+    if (!inp || !String(inp.resposta || '').trim()) return { ok: false, motivo: 'resposta_vazia' };
+    return { ok: true, resposta: limparSaida(String(inp.resposta).trim().slice(0, 700)), passar_para_equipe: inp.passar_para_equipe === true, observacao: String(inp.observacao || '').slice(0, 200) };
+  } catch (e) {
+    return { ok: false, motivo: e && e.name === 'AbortError' ? 'tempo' : 'rede' };
+  } finally { clearTimeout(t); }
+}

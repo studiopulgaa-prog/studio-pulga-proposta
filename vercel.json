@@ -154,6 +154,10 @@
     {
       "source": "/api/clicksign/webhook",
       "destination": "/api/wa?r=clicksign"
+    },
+    {
+      "source": "/api/como-trabalhar",
+      "destination": "/api/wa?r=como"
     }
   ],
   "headers": [

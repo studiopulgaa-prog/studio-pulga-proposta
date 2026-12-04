@@ -5,6 +5,7 @@ export const HORARIO_PADRAO = { dias: [1, 2, 3, 4, 5], inicio: 9, fim: 18 };   /
 export const WHATSAPP_COMERCIAL_PADRAO = '5513996057099';
 export const SITE_STUDIO = 'https://studiopulga.com.br';
 export const COMO_TRABALHAR_URL = 'https://proposta.studiopulga.com.br/como-trabalhar.html';
+export const WHATSAPP_SUPORTE_PADRAO = '5513974201484';   // (13) 97420-1484, "Suporte Studio Pulga"
 
 export const MENU_PADRAO = {
   saudacao_cliente: 'hellouuu, {nome}! 💫 aqui é a assistente virtual do studio pulga. me conta como posso te ajudar ou escolhe uma opção:',
@@ -30,6 +31,15 @@ export const MENU_PADRAO = {
   fora_horario: 'oi! 💫 agora estamos fora do horário de atendimento ({horario}). a equipe volta {quando}.\n\nse for urgente de verdade, escreve URGENTE que eu aviso a equipe na hora 🫂',
   recesso_fora: 'oi! 💫 estamos em recesso ({aviso}). o atendimento volta {quando}.\n\nse for urgente de verdade, escreve URGENTE que eu aviso a equipe na hora 🫂',
   urgencia_ok: 'anotadinho! avisei a equipe agora mesmo 🫂',
+  material_ok: 'recebi, obrigada! 💫 já anotei tudo por aqui.',
+  material_ok_comprimido: 'recebi, obrigada! 💫 já anotei tudo. da próxima vez, manda como documento pra não perder qualidade (no menu, "enviar material" tem o passo a passo).',
+  material_falta: 'recebi, obrigada! 💫 me conta {faltam}?',
+  material_falta_comprimido: 'recebi, obrigada! 💫 me conta {faltam}?\n\nda próxima vez, manda como documento pra não perder qualidade (no menu, "enviar material" tem o passo a passo).',
+  material_anotado: 'anotado, obrigada! 💫',
+  material_anotado_falta: 'anotado! 💫 só falta me contar {faltam}.',
+  material_fim: 'anotado, obrigada! 🫂 se lembrar do resto, é só mandar aqui.',
+  midia_nao_verificado: 'recebi! 💫 pra eu guardar seus arquivos certinho, preciso confirmar seu cadastro primeiro: toca em "Já sou cliente" e me manda o CNPJ da empresa 🫂',
+  boas_vindas_como: 'aqui tá como a gente trabalha (diária, prazos, revisões, aprovação, envio de material e recesso) 💫 {link}',
 };
 
 export const MENU_CLIENTE = [

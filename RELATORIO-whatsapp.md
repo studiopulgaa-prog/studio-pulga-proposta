@@ -52,6 +52,20 @@
 - **Banco**: `db/2026-12-03_kb_respostas.sql` (rodar depois do SQL da Clicksign; só adições, RLS) + reversão `..._REVERSAO.sql`.
 - **Testes**: 15 perguntas reais em simulação (IA desligada → menu; IA ligada com resposta da Anthropic simulada), menus, cancelamento, boleto (responsável e equipe), limite diário, Assumir/Resolver, fora do horário/URGENTE/recesso, admin (Ju 403) — 66/66; telas 50/50.
 
+## Drive, Sugerir resposta e página "Como trabalhar" (03/12/2026, fase B)
+- **Material → Drive**: foto, vídeo ou documento de contato **verificado** entra na fila `wa_midias` e vai para `<pasta do cliente>/Stories/AAAA-MM-DD/AAAA-MM-DD_HHMM_<cliente>_<n>.<ext>` (qualidade original). Download pela Cloud API e upload *resumable* para o Drive **em stream** (nada inteiro na memória; tamanho fixo, testado com o fetch real do Node). Vale também com a conversa assumida (aí o bot fica quieto).
+  - Conta de serviço do Google (`GOOGLE_SERVICE_ACCOUNT_JSON`, Sensitive): login JWT próprio, escopo `drive` que só alcança pastas compartilhadas com o e-mail da conta; sem delegação de domínio. Chamadas com `supportsAllDrives=true`.
+  - **Atenção**: contas de serviço criadas depois de 15/04/2025 não podem ser donas de arquivos no "Meu Drive" (erro `storageQuotaExceeded`). As pastas dos clientes precisam estar num **Drive compartilhado** (Google Workspace). O sistema mostra esse motivo no alerta se acontecer.
+  - Pasta do Drive = campo **Pasta do Drive (link)** da ficha (`drive_url`); o ID é extraído do link. Sem pasta: fila (`sem_pasta`) + alerta "Cadastre a pasta do Drive de X"; ao salvar a pasta, a fila do cliente sobe na hora.
+  - Falhou ou passou do tempo (arquivo grande): `falhou`, e a rotina diária (`/api/cron/regua`) tenta de novo; 3 tentativas → `desistiu` + alerta `drive_falhou` para a equipe. Pasta não compartilhada/sem permissão: alerta com o motivo.
+  - O bot agradece e pergunta só o que faltar dos 4 dados (onde, o que foi feito, quem/@, se pode marcar), lendo legenda e respostas; rajada de arquivos = uma resposta; pergunta no máximo 2 vezes. Legendas e respostas vão para o **CONTEXTO.txt** da pasta do dia (`wa_drive_dias`).
+  - **Aviso automático** na conversa (app e admin): "X enviou 3 vídeos — já no Drive" com link da pasta, atualizado a cada arquivo.
+  - Número **não verificado**: nada é salvo; o bot pede a verificação por CNPJ.
+- **Sugerir resposta** (Isaque e Ju): no topo do Atendimento, dentro da conversa e na ficha. Cola a pergunta do grupo, escolhe o cliente: com `IA_ATIVA=true`, a IA sugere com a base, o plano e as exceções **desse** cliente; sem IA (ou se a IA falhar), mostra a resposta padrão mais próxima da base (busca por palavra-chave). Botão **Copiar**; nada é enviado. Ação `sugerir` em `/api/admin/wa`.
+- **Página** `/como-trabalhar.html` (terracota e creme, celular primeiro): Diária, Raio, Prazos, Revisões, Aprovação, Como enviar material, Recesso e feriados, Horário, O que muda por plano (tabela gerada de `planos_regras`; o que está "a confirmar" aparece como "consulte") e Contato do suporte ((13) 97420-1484). Conteúdo de `GET /api/como-trabalhar` (rewrite para `wa.js?r=como`, cache de 5 min; só as seções da página, sem notas internas). O bot manda o link no menu (**Como trabalhamos**) e nas boas-vindas depois da verificação.
+- **Banco**: `db/2026-12-03_drive_midias.sql` (rodar depois do SQL da base; só adições, RLS) + reversão `..._REVERSAO.sql`.
+- **Testes**: foto, vídeo e documento de número verificado e não verificado, com e sem pasta, rajada, CONTEXTO.txt, falha + rotina diária, 3 falhas, pasta não compartilhada, tempo esgotado, conversa assumida, Sugerir resposta (IA ligada/desligada, Ju), página e verificação → boas-vindas: 58/58 com Meta e Google simulados; antes dos SQLs 8/8; telas 113/113.
+
 ## Segurança
 - Financeiro só para número **verificado** com perfil **responsável** (checado no código, não só no prompt).
 - Verificação:
@@ -85,6 +99,7 @@
 | ATENDIMENTO_SENHA_JU, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT | criar (Studio OS: senha da Ju e notificações — ver `RELATORIO-studio-os.md`) |
 | CLICKSIGN_TOKEN | já existe (API 3.0, só leitura de envelopes/documentos) |
 | CLICKSIGN_WEBHOOK_SECRET | criar (segredo HMAC do webhook cadastrado na Clicksign) |
+| GOOGLE_SERVICE_ACCOUNT_JSON | criar (Sensitive): JSON da chave da conta de serviço do Google, para salvar o material no Drive |
 
 ## Para ligar
 1. Rodar `db/2026-11-26_whatsapp.sql` no Supabase (SQL editor).

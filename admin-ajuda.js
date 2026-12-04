@@ -102,6 +102,18 @@
           I('Para promover um número a Responsável: Clientes › abra o cliente › **Editar cadastro** › em **Números de WhatsApp**, troque o **Perfil** para **Responsável**. Salva na hora ("Perfil atualizado.").'),
           {t: 'Para promover um número a Responsável, peça ao Isaque (é feito no cadastro do cliente).', p: 'ju'},
           'Quando alguém pede para falar com a equipe, o robô avisa o cliente (fora do horário, seg. a sex. das 9h às 18h, diz quando vão responder), a conversa vira **Aguardando humano** e a equipe recebe o alerta. Se ninguém da equipe responder em 24 h, o robô volta a atender na próxima mensagem do cliente.']},
+        {t: 'Sugerir resposta (grupos dos clientes)', passos: [
+          'Toque em **Sugerir resposta** no topo do Atendimento (ou dentro da conversa, ou na ficha do cliente, que já vêm com o cliente escolhido).',
+          'Escolha o **Cliente**, cole em **Pergunta do cliente** o que ele perguntou no grupo e toque em **Sugerir**.',
+          'Com a IA ligada, aparece a **Sugestão da IA**, feita com a base de respostas, o plano e as exceções desse cliente. Com a IA desligada, aparece a **Resposta padrão** mais parecida da base.',
+          'Toque em **Copiar** e cole no grupo. Nada é enviado sozinho.',
+          'Se aparecer "Assunto para a equipe tratar" (cancelamento, negociação, valor ou reclamação), não responda só com o texto: fale com o Isaque.']},
+        {t: 'Material que o cliente manda (Drive)', passos: [
+          'Foto, vídeo ou documento que um número **Verificado** manda ao suporte vai sozinho para a pasta do Drive do cliente, em **Stories › AAAA-MM-DD**, com o nome AAAA-MM-DD_HHMM_cliente_n. Vai mesmo com a conversa assumida (aí o robô não responde).',
+          'O robô agradece e pergunta só o que faltar dos 4 dados: onde foi, o que foi feito, quem é o arquiteto (e o @) e se pode marcar. As respostas vão para o **CONTEXTO.txt** da pasta do dia.',
+          'Na conversa aparece um **Aviso automático** (ex.: "Smart Touch enviou 3 vídeos — já no Drive") com o link **abrir a pasta no Drive**.',
+          'Número não verificado: nada é salvo; o robô pede para tocar em **Já sou cliente** e mandar o CNPJ.',
+          'Cliente sem pasta cadastrada: o material fica na fila e chega o alerta "Cadastre a pasta do Drive de …". Quando a pasta é cadastrada, sobe na hora. Se o Drive falhar, a rotina diária tenta de novo (até 3 vezes) e avisa a equipe se não conseguir.']},
         {t: 'Alertas', passos: [
           'Pedidos de atendimento humano, números novos, números bloqueados e etapas importantes da cobrança geram alertas.',
           'Os alertas vão por WhatsApp para os números cadastrados em Ajustes ("Números que recebem alertas"), aparecem na linha do tempo da ficha do cliente e viram notificação no celular de quem ativou (veja App no celular).',
@@ -217,6 +229,13 @@
           'Na **Visão geral**, o bloco **Exceções combinadas** mostra o que foi combinado diferente da regra geral com este cliente. O bot considera isso antes da regra geral.',
           I('Marque **Stories sem aprovação** e/ou **Não marcar @ de arquitetos (só menção oculta)**, escreva outras combinações em **Outras combinações (texto)** e toque em **Salvar exceções**. Fica uma anotação na ficha.'),
           {t: 'Só o Isaque altera as exceções.', p: 'ju'}]},
+        {t: 'Material do suporte (Drive)', passos: [
+          'Na **Visão geral**, o bloco **Material do suporte (Drive)** mostra se a pasta está cadastrada (com o ID tirado do link), onde o material cai (Stories › AAAA-MM-DD, com CONTEXTO.txt) e quantos arquivos estão esperando.',
+          I('Para cadastrar: **Editar cadastro** › **Pasta do Drive (link)** › cole o link da pasta do cliente › **Salvar cliente**. O que estava esperando sobe na hora.'),
+          I('A pasta precisa estar compartilhada como **Editor** com a conta de serviço: toque em **Copiar e-mail da conta** e cole no "Compartilhar" do Drive.'),
+          {t: 'Para cadastrar a pasta do Drive, peça ao Isaque.', p: 'ju'}]},
+        {t: 'Sugerir resposta', passos: [
+          'Toque em **Sugerir resposta** no topo da ficha: abre o mesmo painel do Atendimento, já com este cliente (veja o tópico Atendimento).']},
         {t: 'Cliente criado pelo contrato (rascunho)', p: 'isaque', passos: [
           'Contrato assinado com um CNPJ que não está cadastrado cria o cliente como **Rascunho**, com um alerta no Início.',
           'Abra a ficha, toque em **Editar cadastro** e confira **E-mail do responsável**, Asaas e números.',
@@ -227,7 +246,7 @@
           'Toque em **Buscar no Asaas pelo CNPJ**: o campo **Cliente no Asaas** (cus_…) é preenchido sozinho. Se houver mais de um cliente com o mesmo CNPJ no Asaas, ele mostra os IDs para você colar o certo.',
           'Escolha **Vencimento** (dia 10 ou dia 20) e a **Cláusula de atraso no contrato** (ex.: 5.4; aparece no aviso de pausa).',
           '**Pausa automática no 6º dia**: "sim (padrão do contrato)" pausa os serviços sozinho no 6º dia de atraso; "não pausar automaticamente" só avisa a equipe.',
-          'Preencha os links: **Manual de gravação (link)**, **Pasta do Drive**, **Formulário de onboarding (link)** e escolha a **Senha do onboarding**.',
+          'Preencha os links: **Manual de gravação (link)**, **Pasta do Drive (link)** (o link da pasta do cliente no Drive; é para lá que vai o material enviado ao suporte), **Formulário de onboarding (link)** e escolha a **Senha do onboarding**.',
           'Toque em **Salvar cliente**.']},
         {t: 'Adicionar números de WhatsApp', p: 'isaque', passos: [
           'Depois de salvar, aparece **Números de WhatsApp** (para cliente que já existe: ficha › **Editar cadastro**).',

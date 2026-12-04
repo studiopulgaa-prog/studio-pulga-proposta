@@ -1,5 +1,6 @@
 // api/_os.js — dados do Studio OS (Início, Clientes, ficha, Financeiro, busca, app de atendimento). Não é uma rota.
 // Chamado por api/wa.js (rota /api/admin/wa, que exige sessão). Asaas é SÓ leitura.
+import * as DR from './_drive.js';
 import { rpc } from './_email.js';
 import { get, um, ins, upd, contar, agoraIso, config, salvarConfig } from './_wadb.js';
 import { texto as waTexto, normTel } from './_wa.js';
@@ -160,6 +161,8 @@ export async function ficha(u, id) {
     contatos: ct.map((x) => ({ id: x.id, nome: x.nome, telefone: x.telefone, perfil: x.perfil, verificado: !!x.verificado_em, ativo: x.ativo })),
     conversas: convs.map((v) => ({ id: v.id, telefone: v.telefone, modo: v.modo, ultima: v.ultima_msg_em, nao_lidas: v.nao_lidas })),
     notas, sql: await sqlPronto(),
+    // material do suporte → Drive: ID tirado do link da pasta e o que está esperando na fila
+    drive: { pasta_id: DR.pastaId(c.drive_url), configurado: DR.driveConfigurado(), conta: DR.emailContaServico(), fila: await DR.contarFila(c.id) },
   };
   if (u === 'isaque') {
     out.cliente.cnpj = c.cnpj; out.cliente.email_responsavel = c.email_responsavel; out.cliente.asaas_customer_id = c.asaas_customer_id;

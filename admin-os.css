@@ -336,3 +336,4 @@ button.os-pend-m:hover b{text-decoration:underline;}
 .os-exc .os-acs{margin-bottom:8px;}
 .btn-out.dn{border-color:var(--err);color:var(--err);}
 @media (max-width:600px){.os-kb-li{flex-wrap:wrap;}.os-kb-bd{max-width:100%;justify-content:flex-start;}}
+.os-drive-em{font-family:ui-monospace,Menlo,monospace;font-size:13px;overflow-wrap:anywhere;margin:6px 0 10px;}
