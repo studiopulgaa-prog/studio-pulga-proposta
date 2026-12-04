@@ -326,3 +326,13 @@ button.os-pend-m:hover b{text-decoration:underline;}
 .os-rp-f.ac{border-color:var(--warn);background:var(--warnbg);}
 .os-rp-f .inp{min-height:42px;}
 .os-rp-ck{min-height:36px;font-size:13px;margin-top:4px;}
+/* Base de respostas + exceções */
+.os-kb-li .g span{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.os-kb-bd{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:45%;}
+.os-kb-form{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;}
+.os-kb-form h3{font-size:15px;font-weight:600;margin:0 0 10px;}
+.os-kb-pl{border:none;padding:0;margin:0 0 6px;display:flex;flex-wrap:wrap;gap:0 18px;}
+.os-kb-pl legend{padding:0;margin-bottom:2px;}
+.os-exc .os-acs{margin-bottom:8px;}
+.btn-out.dn{border-color:var(--err);color:var(--err);}
+@media (max-width:600px){.os-kb-li{flex-wrap:wrap;}.os-kb-bd{max-width:100%;justify-content:flex-start;}}

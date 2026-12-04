@@ -156,7 +156,7 @@ export async function ficha(u, id) {
   if (await sqlPronto()) { notas = (await get('wa_notas', { cliente_id: id }, 'criado_em desc', 100)) || []; notas.forEach((n) => linha.push({ tipo: 'nota', em: n.criado_em, texto: n.texto, autor: n.autor })); }
   const out = {
     ok: true,
-    cliente: { id: c.id, nome: c.nome, contato: c.nome_contato, status: c.status, plano: planoNome(c), plano_codigo: c.plano || null, plano_status: c.plano_status || null, plano_alterado_por: c.plano_alterado_por || null, plano_alterado_em: c.plano_alterado_em || null, rascunho: c.rascunho === true, contrato_assinado_em: c.contrato_assinado_em || null, vigencia_ate: c.vigencia_ate || null, tem_contrato: !!c.clicksign_id, vencimento_dia: c.vencimento_dia, drive_url: c.drive_url, manual_gravacao_url: c.manual_gravacao_url, onboarding_url: c.onboarding_url, tem_senha: !!c.onboarding_senha_id, observacoes: c.observacoes, criado_em: c.created_at },
+    cliente: { id: c.id, nome: c.nome, contato: c.nome_contato, status: c.status, plano: planoNome(c), plano_codigo: c.plano || null, plano_status: c.plano_status || null, plano_alterado_por: c.plano_alterado_por || null, plano_alterado_em: c.plano_alterado_em || null, rascunho: c.rascunho === true, excecoes: c.excecoes || null, excecoes_marcadores: Array.isArray(c.excecoes_marcadores) ? c.excecoes_marcadores : [], contrato_assinado_em: c.contrato_assinado_em || null, vigencia_ate: c.vigencia_ate || null, tem_contrato: !!c.clicksign_id, vencimento_dia: c.vencimento_dia, drive_url: c.drive_url, manual_gravacao_url: c.manual_gravacao_url, onboarding_url: c.onboarding_url, tem_senha: !!c.onboarding_senha_id, observacoes: c.observacoes, criado_em: c.created_at },
     contatos: ct.map((x) => ({ id: x.id, nome: x.nome, telefone: x.telefone, perfil: x.perfil, verificado: !!x.verificado_em, ativo: x.ativo })),
     conversas: convs.map((v) => ({ id: v.id, telefone: v.telefone, modo: v.modo, ultima: v.ultima_msg_em, nao_lidas: v.nao_lidas })),
     notas, sql: await sqlPronto(),
@@ -301,7 +301,9 @@ export async function enviarEquipe(u, id, t) {
   const r = await waTexto(c.telefone, msg, { origem: 'equipe_admin', conversa_id: c.id, autor: u });
   // a equipe respondeu: a IA fica quieta pelo tempo configurado (padrão 12 h)
   const horas = Number(await config('ia_pausa_quando_equipe_responde_horas', 12)) || 12;
-  const set = { modo: 'humano', humano_desde: agoraIso(), humano_ate: new Date(Date.now() + horas * H).toISOString(), ultima_msg_em: agoraIso(), nao_lidas: 0 };
+  // conversa ASSUMIDA (humano sem prazo) continua sem prazo: a IA só volta com "Resolver" ou "Devolver p/ IA"
+  const assumida = c.modo === 'humano' && !c.humano_ate;
+  const set = { modo: 'humano', humano_desde: assumida ? c.humano_desde || agoraIso() : agoraIso(), humano_ate: assumida ? null : new Date(Date.now() + horas * H).toISOString(), ultima_msg_em: agoraIso(), nao_lidas: 0 };
   if (await sqlPronto()) { if (!c.atendente) set.atendente = u; set.resolvida_em = null; }
   await upd('wa_conversas', { id }, set);
   return r.ok ? { ok: true, simulado: !!r.simulado } : { ok: false, erro: r.erro };
@@ -322,7 +324,8 @@ export async function acaoConversa(u, id, tipo) {
   const c = await um('wa_conversas', { id }); if (!c) return { ok: false, erro: 'não encontrada' };
   const sql = await sqlPronto();
   let set;
-  if (tipo === 'assumir') { set = { modo: 'humano', humano_desde: agoraIso(), humano_ate: new Date(Date.now() + 24 * H).toISOString() }; if (sql) { set.atendente = u; set.resolvida_em = null; } }
+  // "Assumir" pausa a IA nesta conversa SEM prazo: ela só volta com "Resolver" ou "Devolver p/ IA"
+  if (tipo === 'assumir') { set = { modo: 'humano', humano_desde: agoraIso(), humano_ate: null }; if (sql) { set.atendente = u; set.resolvida_em = null; } }
   else if (tipo === 'devolver') { set = { modo: 'ia', humano_ate: null }; if (sql) set.atendente = null; }
   else if (tipo === 'resolver') { set = { modo: 'ia', humano_ate: null, nao_lidas: 0 }; if (!sql) return { ok: false, erro: 'rode o SQL db/2026-11-26_studio_os.sql para usar "Resolver"' }; set.atendente = null; set.resolvida_em = agoraIso(); }
   else return { ok: false, erro: 'ação' };

@@ -173,7 +173,8 @@
       n.appendChild(E('p', null, x.texto)); return n;
     }
     var out = x.direcao === 'out', b = E('div', 'ax-b ' + (out ? 'out' : 'in') + (x.origem === 'ia' ? ' ia' : '') + (x.status === 'failed' ? ' err' : ''));
-    if (out) b.appendChild(E('span', 'ax-b-de', x.autor ? NOMES[x.autor] || x.autor : (ORIGEM[x.origem] || 'Equipe')));
+    if (out && x.origem === 'ia' && !x.autor) { var de = E('span', 'ax-b-de'); de.appendChild(E('span', 'ax-ia', 'IA')); de.appendChild(document.createTextNode(' resposta automática')); b.appendChild(de); }   // etiqueta das respostas geradas pela IA
+    else if (out) b.appendChild(E('span', 'ax-b-de', x.autor ? NOMES[x.autor] || x.autor : (ORIGEM[x.origem] || 'Equipe')));
     b.appendChild(E('p', null, x.texto || '[' + x.tipo + ']'));
     var meta = E('span', 'ax-b-m', hora(x.em) + (out ? ' · ' + (STATUS[x.status] || x.status || '') : '') + (x.simulado && x.status !== 'simulado' ? ' (simulação)' : ''));
     b.appendChild(meta);

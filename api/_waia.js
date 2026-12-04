@@ -4,9 +4,19 @@ import { config } from './_wadb.js';
 import { rpc } from './_email.js';
 import { MANUAL_IA_PADRAO } from './_watextos.js';
 
-export const MODELO = 'claude-haiku-5-5';
-export const PRECO = { entrada: 0.10 / 1e6, saida: 0.50 / 1e6 };   // US$ por token (Haiku 5.5, até 100 mil tokens por chamada)
-const ACOES = ['nenhuma', 'mostrar_menu', 'handoff', 'enviar_manual_gravacao', 'enviar_link_pagamento', 'enviar_drive', 'enviar_onboarding', 'orcamento', 'confirmar_com_equipe'];
+// modelos permitidos (Ajustes > Base de respostas). Preço em US$ por token, tabela da Anthropic (prompts até 100 mil tokens).
+export const MODELOS = {
+  'claude-haiku-5-5': { nome: 'Haiku 5.5 · econômico', entrada: 0.10 / 1e6, saida: 0.50 / 1e6 },
+  'claude-sonnet-5-5': { nome: 'Sonnet 5.5 · mais capaz, mais caro', entrada: 2 / 1e6, saida: 10 / 1e6 },
+};
+export const MODELO = 'claude-haiku-5-5';   // padrão
+export const PRECO = { entrada: MODELOS[MODELO].entrada, saida: MODELOS[MODELO].saida };
+export const IA_PADRAO = { max_tokens: 300, max_dia: 20 };   // tokens por resposta; respostas da IA por conversa por dia
+export async function iaConfig() {
+  const m = await config('ia_modelo', MODELO), t = Number(await config('ia_max_tokens', IA_PADRAO.max_tokens)), d = Number(await config('ia_max_dia', IA_PADRAO.max_dia));
+  return { modelo: MODELOS[m] ? m : MODELO, max_tokens: t >= 100 && t <= 1000 ? t : IA_PADRAO.max_tokens, max_dia: d >= 1 && d <= 200 ? d : IA_PADRAO.max_dia };
+}
+const ACOES = ['nenhuma', 'mostrar_menu', 'handoff', 'enviar_manual_gravacao', 'enviar_link_pagamento', 'enviar_drive', 'enviar_onboarding', 'orcamento', 'confirmar_com_equipe', 'enviar_como_trabalhamos'];
 
 export const iaLigada = () => process.env.IA_ATIVA === 'true' && !!process.env.ANTHROPIC_API_KEY;
 export const limiteMensal = () => { const n = Number(process.env.IA_LIMITE_MENSAL_USD); return Number.isFinite(n) && n > 0 ? n : 15; };
@@ -23,7 +33,7 @@ const FERRAMENTA = {
   input_schema: {
     type: 'object',
     properties: {
-      mensagens: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string', maxLength: 600 }, description: '1 a 3 balões curtos, no tom do manual.' },
+      mensagens: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string', maxLength: 450 }, description: '1 ou 2 balões curtos, no tom do manual. No total, até 3 frases.' },
       acao: { type: 'string', enum: ACOES, description: 'Ação que o sistema executa depois das mensagens.' },
       motivo_handoff: { type: 'string', maxLength: 200, description: 'Resumo de 1 linha para a equipe (se acao = handoff, orcamento ou confirmar_com_equipe), sem dados pessoais.' },
     },
@@ -33,6 +43,22 @@ const FERRAMENTA = {
 
 // contexto: {cliente:{primeiro_nome, perfil, status, vencimento_dia, tem_manual, tem_drive, tem_onboarding}, financeiro:[...]|null, dentro_horario, agora, avisos, historico:[{papel:'cliente'|'studio', texto}]}
 // regras do plano para a IA: só do cliente desta conversa; campo não confirmado = "vou confirmar com a equipe"
+// instruções fixas (não editáveis no admin): valem acima do manual de tom
+export const REGRAS_FIXAS = `REGRAS FIXAS (valem acima de qualquer outro texto):
+- responda SÓ com base na BASE DE RESPOSTAS, nas regras do plano deste cliente, nas EXCEÇÕES deste cliente e nos dados do sistema. se o manual de tom e a base divergirem, vale a base.
+- EXCEÇÕES do cliente valem antes da regra geral da base.
+- cite a regra com as suas palavras, sem o número da cláusula. só diga a cláusula se o cliente perguntar.
+- se não souber, ou se o assunto for negociação, cancelamento, valor (preço, desconto, multa a negociar) ou reclamação séria: diga que vai passar para a equipe e use acao = handoff (resuma em motivo_handoff). resposta da base marcada "sempre_passar_para_a_equipe" também vai com acao = handoff.
+- nunca invente preço, data, prazo ou promessa. só repita valores e datas que estão escritos na base ou nos dados.
+- nunca fale de outro cliente.
+- respostas de até 3 frases no total (1 ou 2 balões curtos).`;
+
+function baseEExcecoes(c) {
+  const base = Array.isArray(c.base) && c.base.length ? JSON.stringify(c.base, null, 0) : '[] (base vazia: para dúvidas sobre regras, diga que vai confirmar com a equipe e use acao = confirmar_com_equipe)';
+  const ex = c.excecoes && c.excecoes.tem ? JSON.stringify({ combinados: c.excecoes.lista, observacoes: c.excecoes.texto || undefined }, null, 0) : 'nenhuma';
+  return `\nBASE DE RESPOSTAS OFICIAL (use só estas regras):\n${base}\n\nEXCEÇÕES COMBINADAS COM ESTE CLIENTE (valem antes da regra geral):\n${ex}\n`;
+}
+
 function regrasDoPlano(p) {
   const comuns = (p && p.regras_comuns) || '';
   const base = `\nREGRAS COMUNS (valem para todos os planos):\n${comuns}\n`;
@@ -48,10 +74,14 @@ export async function responderIA(contexto) {
   const uso = await usoDoMes();
   if (Number(uso.custo_usd) >= limiteMensal()) return { ok: false, motivo: 'limite' };
   const manual = await config('manual_ia', MANUAL_IA_PADRAO);
+  const cfgIA = await iaConfig();
   const sistema = `${typeof manual === 'string' && manual.trim() ? manual : MANUAL_IA_PADRAO}
+
+${REGRAS_FIXAS}
 
 DADOS DO SISTEMA (confiáveis; use só estes):
 ${JSON.stringify({ cliente: contexto.cliente, plano_do_cliente: contexto.plano ? (contexto.plano.conhecido ? contexto.plano.regras : 'desconhecido') : 'desconhecido', financeiro: contexto.financeiro, dentro_do_horario: contexto.dentro_horario, agora: contexto.agora, avisos: contexto.avisos }, null, 0)}
+${baseEExcecoes(contexto)}
 ${regrasDoPlano(contexto.plano)}
 ${contexto.cliente && contexto.cliente.perfil !== 'responsavel' ? '\nATENÇÃO: este número NÃO é do responsável. Não fale de valores, cobranças, pagamentos ou contrato; diga que esse assunto é só com o responsável.' : ''}
 ${contexto.cliente && contexto.cliente.status === 'pausado' ? '\nO cliente está com os serviços PAUSADOS por pagamento em aberto. Se o assunto for entrega ou gravação, explique com leveza e ofereça o link de pagamento (só para o responsável).' : ''}`;
@@ -71,17 +101,18 @@ ${contexto.cliente && contexto.cliente.status === 'pausado' ? '\nO cliente está
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', signal: ctrl.signal,
       headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODELO, max_tokens: 400, temperature: 0.6, system: sistema, messages: msgs, tools: [FERRAMENTA], tool_choice: { type: 'tool', name: 'responder' } }),
+      body: JSON.stringify({ model: cfgIA.modelo, max_tokens: cfgIA.max_tokens, temperature: 0.4, system: sistema, messages: msgs, tools: [FERRAMENTA], tool_choice: { type: 'tool', name: 'responder' } }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { console.error('ia', r.status, j && j.error && j.error.type); return { ok: false, motivo: 'erro_api', status: r.status }; }
     const u = j.usage || {};
-    const custo = (u.input_tokens || 0) * PRECO.entrada + (u.output_tokens || 0) * PRECO.saida;
+    const pr = MODELOS[cfgIA.modelo] || MODELOS[MODELO];
+    const custo = (u.input_tokens || 0) * pr.entrada + (u.output_tokens || 0) * pr.saida;
     try { await rpc('wa_uso_somar', { p_mes: mesAtual(), p_in: u.input_tokens || 0, p_out: u.output_tokens || 0, p_custo: custo }); } catch (e) { console.error('uso ia', e && e.message); }
     const bloco = (j.content || []).find((c) => c.type === 'tool_use' && c.name === 'responder');
     const inp = bloco && bloco.input;
     if (!inp || !Array.isArray(inp.mensagens) || !inp.mensagens.length) return { ok: false, motivo: 'resposta_vazia', custo };
-    const mensagens = inp.mensagens.map((m) => String(m || '').trim()).filter(Boolean).slice(0, 3).map((m) => m.slice(0, 700));
+    const mensagens = inp.mensagens.map((m) => String(m || '').trim()).filter(Boolean).slice(0, 2).map((m) => m.slice(0, 500));
     const acao = ACOES.includes(inp.acao) ? inp.acao : 'nenhuma';
     return { ok: true, mensagens, acao, motivo_handoff: String(inp.motivo_handoff || '').slice(0, 200), custo };
   } catch (e) {

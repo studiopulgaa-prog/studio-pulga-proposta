@@ -13,7 +13,8 @@ import { assinaturaOk, atualizarStatus, texto, template, listarTemplates, criarT
 import { processarMensagem, processarEco, cnpjValido, handoff } from './_atendimento.js';
 import { rodarRegua, eventoAsaas, hojeBR, diasDesde } from './_regua.js';
 import { clientePorCnpj, abertosEntre, asaasConfigurado, brl, dataBR } from './_asaas.js';
-import { iaLigada, usoDoMes, limiteMensal, MODELO } from './_waia.js';
+import { iaLigada, usoDoMes, limiteMensal, MODELO, MODELOS, IA_PADRAO, iaConfig } from './_waia.js';
+import * as KB from './_kb.js';
 import { TEMPLATES, templateParaMeta, MANUAL_IA_PADRAO, MENU_PADRAO, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO } from './_watextos.js';
 import { emailValido } from './_resend.js';
 import * as CS from './_clicksign.js';
@@ -81,7 +82,7 @@ async function cronRegua(req, res) {
 }
 
 // ---------------- admin ----------------
-const CONFIG_CHAVES = ['manual_ia', 'textos_menu', 'horario', 'avisos', 'whatsapp_comercial', 'numeros_alerta', 'ia_pausa_quando_equipe_responde_horas', 'proposta_whatsapp_auto', 'push_tudo', 'regras_comuns'];
+const CONFIG_CHAVES = ['manual_ia', 'textos_menu', 'horario', 'avisos', 'whatsapp_comercial', 'numeros_alerta', 'ia_pausa_quando_equipe_responde_horas', 'proposta_whatsapp_auto', 'push_tudo', 'regras_comuns', 'ia_modelo', 'ia_max_tokens', 'ia_max_dia'];
 function validarConfig(chave, v) {
   switch (chave) {
     case 'manual_ia': return typeof v === 'string' && v.length >= 200 && v.length <= 20000 ? v : null;
@@ -94,6 +95,9 @@ function validarConfig(chave, v) {
     case 'proposta_whatsapp_auto': return v === true || v === false ? v : null;
     case 'push_tudo': return v === true || v === false ? v : null;
     case 'regras_comuns': return typeof v === 'string' && v.length <= 3000 ? txt(v.replace(/\r/g, ''), 3000).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '') || PL.REGRAS_COMUNS_PADRAO : null;
+    case 'ia_modelo': return MODELOS[v] ? v : null;
+    case 'ia_max_tokens': { const n = Number(v); return Number.isInteger(n) && n >= 100 && n <= 1000 ? n : null; }
+    case 'ia_max_dia': { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 200 ? n : null; }
     default: return null;
   }
 }
@@ -119,7 +123,7 @@ function validarCliente(c) {
 // a Ju (perfil atendimento) não acessa Ajustes, Financeiro detalhado nem o cadastro (CNPJ/e-mail definem quem vê o financeiro)
 const SO_ISAQUE = new Set(['config', 'config_salvar', 'templates', 'templates_criar', 'teste_envio', 'senhas', 'senha_salvar', 'senha_remover', 'cobranca', 'regua_pular', 'regua_simular',
   'cliente_status', 'cliente_salvar', 'contato_salvar', 'contato_acao', 'asaas_buscar', 'clientes', 'financeiro', 'metas_get', 'metas_salvar',
-  'planos_regras', 'planos_regras_salvar', 'plano_definir', 'clicksign_buscar', 'cliente_confirmar']);
+  'planos_regras', 'planos_regras_salvar', 'plano_definir', 'clicksign_buscar', 'cliente_confirmar', 'kb_lista', 'kb_salvar', 'kb_excluir', 'excecoes_salvar']);
 
 async function admin(req, res, b) {
   const S = await sessao(req);
@@ -146,6 +150,20 @@ async function admin(req, res, b) {
         return res.json({ ok: true, sem_sql: semSql, lista: L, campos: PL.CAMPOS, nomes: PL.NOMES, regras_comuns: await cfg('regras_comuns', PL.REGRAS_COMUNS_PADRAO), padrao_comuns: PL.REGRAS_COMUNS_PADRAO, clicksign: { token: CS.tokenConfigurado(), webhook: CS.segredoConfigurado() } });
       }
       case 'planos_regras_salvar': return res.json(await PL.salvarRegras(u, b.regras));
+      // ----- base de respostas do bot + IA (só Isaque)
+      case 'kb_lista': {
+        const r = await KB.kbTodas(); const c = await iaConfig(); const uso = await usoDoMes();
+        return res.json({ ...r, ia: { ligada: iaLigada(), ia_ativa: process.env.IA_ATIVA === 'true', chave: !!process.env.ANTHROPIC_API_KEY, ...c, padrao: IA_PADRAO, modelos: Object.keys(MODELOS).map((k) => ({ id: k, nome: MODELOS[k].nome })), gasto_usd: Number(uso.custo_usd || 0), limite_usd: limiteMensal() } });
+      }
+      case 'kb_salvar': return res.json(await KB.kbSalvar(u, b.item));
+      case 'kb_excluir': return res.json(await KB.kbExcluir(b.id));
+      case 'excecoes_salvar': {
+        if (!UUID.test(String(b.cliente_id || ''))) return res.json({ ok: false, erro: 'id' });
+        const c = await upd('wa_clientes', { id: b.cliente_id }, { ...KB.validarExcecoes(b), updated_at: agoraIso() });
+        if (!c) return res.json({ ok: false, erro: 'cliente não encontrado' });
+        try { await OS.notaAdd(u, c.id, 'Exceções combinadas atualizadas.'); } catch (e) { /* anotação é opcional */ }
+        return res.json({ ok: true, excecoes: c.excecoes, excecoes_marcadores: c.excecoes_marcadores });
+      }
       case 'plano_definir': {
         if (!UUID.test(String(b.cliente_id || ''))) return res.json({ ok: false, erro: 'id' });
         const plano = b.plano ? String(b.plano) : null;
@@ -184,7 +202,7 @@ async function admin(req, res, b) {
       case 'painel': {
         const uso = await usoDoMes();
         const env = { WHATSAPP_TOKEN: !!process.env.WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID: !!process.env.WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_WABA_ID: !!process.env.WHATSAPP_WABA_ID, WHATSAPP_APP_SECRET: !!process.env.WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN: !!process.env.WHATSAPP_VERIFY_TOKEN, WHATSAPP_ATIVO: waAtivo(), TESTE_WHATSAPP: !!normTel(process.env.TESTE_WHATSAPP), ANTHROPIC_API_KEY: !!process.env.ANTHROPIC_API_KEY, IA_ATIVA: process.env.IA_ATIVA === 'true', ASAAS_API_KEY: asaasConfigurado(), ASAAS_WEBHOOK_TOKEN: !!process.env.ASAAS_WEBHOOK_TOKEN, CRON_SECRET: !!process.env.CRON_SECRET };
-        return res.json({ ok: true, env, modo: waAtivo() ? 'envio' : 'simulacao', ia: { ligada: iaLigada(), modelo: MODELO, gasto_usd: Number(uso.custo_usd || 0), chamadas: uso.chamadas || 0, limite_usd: limiteMensal() }, alertas: await contar('wa_alertas', { resolvido_em: null }), nao_lidas: await contar('wa_conversas', { 'nao_lidas>': 0 }), humano: await contar('wa_conversas', { modo: 'humano' }) });
+        return res.json({ ok: true, env, modo: waAtivo() ? 'envio' : 'simulacao', ia: { ligada: iaLigada(), modelo: (await iaConfig()).modelo, gasto_usd: Number(uso.custo_usd || 0), chamadas: uso.chamadas || 0, limite_usd: limiteMensal() }, alertas: await contar('wa_alertas', { resolvido_em: null }), nao_lidas: await contar('wa_conversas', { 'nao_lidas>': 0 }), humano: await contar('wa_conversas', { modo: 'humano' }) });
       }
       case 'conversas': {
         const f = {}; if (b.filtro === 'humano' || b.filtro === 'ia') f.modo = b.filtro; if (b.filtro === 'nao_lidas') f['nao_lidas>'] = 0; if (b.filtro === 'visitantes') f.cliente_id = null;
@@ -206,7 +224,8 @@ async function admin(req, res, b) {
         const t = txt(b.texto, 4000); if (!t) return res.json({ ok: false, erro: 'mensagem vazia' });
         if (!(conv.ultima_msg_cliente_em && Date.parse(conv.ultima_msg_cliente_em) > Date.now() - 24 * H)) return res.json({ ok: false, erro: 'fora da janela de 24h: use "retomar conversa"' });
         const r = await texto(conv.telefone, t, { origem: 'equipe_admin', conversa_id: conv.id, autor: u });
-        await upd('wa_conversas', { id: conv.id }, { modo: 'humano', humano_desde: agoraIso(), humano_ate: new Date(Date.now() + 24 * H).toISOString(), ultima_msg_em: agoraIso() });
+        const assumida = conv.modo === 'humano' && !conv.humano_ate;   // assumida: a IA só volta com Resolver/Devolver
+        await upd('wa_conversas', { id: conv.id }, { modo: 'humano', humano_desde: assumida ? conv.humano_desde || agoraIso() : agoraIso(), humano_ate: assumida ? null : new Date(Date.now() + 24 * H).toISOString(), ultima_msg_em: agoraIso() });
         return res.json(r.ok ? { ok: true, simulado: !!r.simulado } : { ok: false, erro: r.erro });
       }
       case 'retomar': {

@@ -42,6 +42,16 @@
 - **Variáveis**: `CLICKSIGN_TOKEN` (já existe), `CLICKSIGN_WEBHOOK_SECRET` (criar com o segredo que a Clicksign mostra ao cadastrar o webhook).
 - **Testes**: contratos de exemplo com dados fictícios (fora do repositório); webhook com assinatura válida, inválida, ausente, sem segredo, evento repetido, host não permitido, cliente novo/rascunho, plano ambíguo e sem CNPJ; chamadas à API da Clicksign simuladas.
 
+## Base de respostas + IA (03/12/2026, fase A)
+- **Base oficial** `kb_respostas` (tema, pergunta-exemplo, resposta, cláusula, planos em que vale, palavras-chave, "sempre passar para a equipe", ativo). Conteúdo inicial com as 21 regras passadas pelo Isaque (recesso 21/12/2026–03/01/2027, feriados, horário, diária, remarcação, diária adicional, raio, prazos, revisões, artes, stories, drone, post extra, aprovação, envio de material, brutos, tráfego, atraso, cancelamento, resultados, login no Instagram). Editável em Ajustes → **Base de respostas**; nada fixo no código.
+- **Menu do cliente**: + **Recesso e feriados** e **Como trabalhamos** (link de `/como-trabalhar.html`, fase B); **Enviar material** mostra o passo a passo como documento (iPhone e Android) + os 4 dados. Os textos vêm da base (chaves `enviar_material`, `recesso`, `feriados`).
+- **Fora do horário e recesso**: aviso automático uma vez por período, dizendo quando o atendimento volta (pula fins de semana e dias de aviso "fechado"); quem escreve **URGENTE** gera alerta `urgencia` (push + WhatsApp/e-mail de alerta). O recesso entrou em `wa_config.avisos` (só se não havia avisos).
+- **Exceções combinadas** na ficha (`wa_clientes.excecoes` + `excecoes_marcadores`: "stories sem aprovação", "não marcar @ de arquitetos, só menção oculta"). A Smart Touch recebe as duas pelo SQL, se já estiver cadastrada. A IA considera as exceções antes da regra geral.
+- **IA (Claude)**: só com `IA_ATIVA=true` + `ANTHROPIC_API_KEY`; sem isso o bot fica no menu. Mensagem livre de cliente verificado vai para a IA com a base ativa (planos dele), regras do plano, exceções e histórico recente. Regras fixas: só o material, sem número de cláusula (salvo se perguntarem), negociação/cancelamento/valor/reclamação séria → equipe com alerta, nunca inventar preço/data/promessa, nunca falar de outro cliente, até 3 frases. Modelo (padrão Haiku 5.5; Sonnet 5.5 opcional), tokens por resposta (padrão 300) e respostas por conversa por dia (padrão 20) em Ajustes.
+- **Assumir** pausa a IA sem prazo até **Resolver** ou **Devolver p/ IA** (responder numa conversa assumida não recoloca prazo). Respostas da IA aparecem com a etiqueta **IA** no app e no admin.
+- **Banco**: `db/2026-12-03_kb_respostas.sql` (rodar depois do SQL da Clicksign; só adições, RLS) + reversão `..._REVERSAO.sql`.
+- **Testes**: 15 perguntas reais em simulação (IA desligada → menu; IA ligada com resposta da Anthropic simulada), menus, cancelamento, boleto (responsável e equipe), limite diário, Assumir/Resolver, fora do horário/URGENTE/recesso, admin (Ju 403) — 66/66; telas 50/50.
+
 ## Segurança
 - Financeiro só para número **verificado** com perfil **responsável** (checado no código, não só no prompt).
 - Verificação:

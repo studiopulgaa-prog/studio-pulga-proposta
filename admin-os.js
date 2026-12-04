@@ -557,6 +557,7 @@
     var c = r.cliente;
     dl(w, [['Contato', c.contato], ['Vencimento', c.vencimento_dia ? 'dia ' + c.vencimento_dia : ''], ['CNPJ', c.cnpj ? c.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : ''], ['E-mail do responsável', c.email_responsavel], ['Asaas', c.asaas_customer_id], ['Cliente desde', c.criado_em ? new Date(c.criado_em).toLocaleDateString('pt-BR') : ''], ['Observações', c.observacoes]]);
     blocoPlano(w, c);
+    blocoExcecoes(w, c);
     var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, 'Números no WhatsApp')); hd.appendChild(E('span', null, String(r.contatos.length))); w.appendChild(hd);
     var L = E('div', 'os-list'); w.appendChild(L);
     if (!r.contatos.length) vazio(L, 'Nenhum número cadastrado.');
@@ -604,6 +605,29 @@
     });
     var bt = E('div', 'os-acs'); bt.style.margin = '10px 0 0'; bt.appendChild(bs); bt.appendChild(bb); lin.appendChild(bt);
     var st = E('p', 'os-plano-tr'); st.setAttribute('aria-live', 'polite'); lin.appendChild(st);
+  }
+  var MARC = {stories_sem_aprovacao: 'Stories sem aprovação', sem_marcar_arquitetos: 'Não marcar @ de arquitetos (só menção oculta)'};
+  function blocoExcecoes(w, c) {
+    var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, 'Exceções combinadas')); w.appendChild(hd);
+    var cx = E('div', 'os-plano-ac os-exc'); w.appendChild(cx);
+    var M = Array.isArray(c.excecoes_marcadores) ? c.excecoes_marcadores.filter(function (m) { return MARC[m]; }) : [];
+    cx.appendChild(E('p', 'os-plano-tr', 'O bot do WhatsApp considera estas combinações antes da regra geral.'));
+    if (EU() !== 'isaque') {
+      if (!M.length && !c.excecoes) { cx.appendChild(E('p', null, 'Nenhuma exceção: vale a regra geral.')); return; }
+      var bx = E('div', 'os-acs'); M.forEach(function (m) { bx.appendChild(E('span', 'os-b br', MARC[m])); }); cx.appendChild(bx);
+      if (c.excecoes) cx.appendChild(E('p', null, c.excecoes));
+      return;
+    }
+    var cks = {};
+    Object.keys(MARC).forEach(function (m) { var lb = E('label', 'ck-l'); var ck = E('input'); ck.type = 'checkbox'; ck.checked = M.indexOf(m) > -1; lb.appendChild(ck); lb.appendChild(E('span', null, MARC[m])); cx.appendChild(lb); cks[m] = ck; });
+    var f = E('div', 'field'); f.style.marginTop = '8px'; var l = E('label', 'label', 'Outras combinações (texto)'); l.htmlFor = 'osExcTxt'; f.appendChild(l);
+    var ta = E('textarea', 'inp'); ta.id = 'osExcTxt'; ta.rows = 3; ta.maxLength = 1000; ta.value = c.excecoes || ''; ta.placeholder = 'ex.: aprovação do feed pode ser pelo WhatsApp'; f.appendChild(ta); cx.appendChild(f);
+    var bs = B('os-btn pri', 'Salvar exceções', function () {
+      var mk = Object.keys(cks).filter(function (m) { return cks[m].checked; });
+      bs.disabled = true;
+      wa('excecoes_salvar', {cliente_id: c.id, marcadores: mk, texto: ta.value}).then(function (x) { bs.disabled = false; if (!x.ok) return msg(x.erro || 'Não foi possível salvar.', true); c.excecoes = x.excecoes; c.excecoes_marcadores = x.excecoes_marcadores; msg('Exceções salvas.'); });
+    });
+    cx.appendChild(bs);
   }
   function fmtTel(t) { var d = String(t || '').replace(/^55/, ''); return d.length >= 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, -4) + '-' + d.slice(-4) : t; }
   function abaConversas(w, r) {
@@ -745,6 +769,7 @@
     c.appendChild(B('btn-out ok', 'Salvar metas', function () { wa('metas_salvar', {metas: {recebido_mes: m1.value, propostas_fechadas_mes: m2.value}}).then(function (r) { msg(r.ok ? 'Metas salvas.' : r.erro, !r.ok); }); }));
     wa('metas_get').then(function (r) { if (r.ok && r.metas) { m1.value = r.metas.recebido_mes || ''; m2.value = r.metas.propostas_fechadas_mes || ''; } });
     regrasPlanos(w);
+    baseRespostas(w);
     // usuários
     var hu = E('div', 'sec-hd'); hu.appendChild(E('h2', 'sec', 'Usuários')); hu.appendChild(E('span')); w.appendChild(hu);
     var cu = E('div', 'os-list'); w.appendChild(cu);
@@ -845,6 +870,105 @@
       });
     });
     fb.appendChild(bs);
+  }
+
+  // ---- Ajustes > Base de respostas (o que o bot responde) + IA (modelo e limites)
+  var KBS = {d: null, ed: null, q: ''};
+  var PL_CURTO = {v1: 'V1', p1: '01', p2: '02', p3: '03'};
+  function baseRespostas(w) {
+    var hd = E('div', 'sec-hd'); hd.appendChild(E('h2', 'sec', 'Base de respostas')); hd.appendChild(E('span')); w.appendChild(hd);
+    var c = E('div', 'card'); c.id = 'osKB'; w.appendChild(c);
+    c.appendChild(E('p', 'card-sub', 'As respostas oficiais do bot do WhatsApp. O menu ("Enviar material", "Recesso e feriados") e a IA usam só o que está aqui, junto com as regras do plano e as exceções da ficha de cada cliente.'));
+    var corpo = E('div'); c.appendChild(corpo); sk(corpo, 4);
+    wa('kb_lista').then(function (r) { KBS.d = r; KBS.ed = null; desenhaKB(corpo); });
+  }
+  function desenhaKB(corpo) {
+    limpa(corpo); var r = KBS.d;
+    if (!r || !r.ok) { erro(corpo, 'Não foi possível carregar a base: ' + ((r && r.erro) || ''), function () { sk(corpo, 4); wa('kb_lista').then(function (x) { KBS.d = x; desenhaKB(corpo); }); }); return; }
+    if (!Array.isArray(r.lista)) r.lista = [];
+    var ia = r.ia || {};
+    // IA
+    var hi = E('div', 'os-blk-hd'); hi.appendChild(E('h2', null, 'IA (Claude)')); corpo.appendChild(hi);
+    var li1 = E('div', 'os-list'); corpo.appendChild(li1);
+    li1.appendChild(li('IA no atendimento', ia.ligada ? 'Respondendo mensagens livres de clientes verificados.' : !ia.ia_ativa ? 'Desligada: o bot fica no menu de opções. Para ligar, crie IA_ATIVA=true no Vercel.' : 'Falta a variável ANTHROPIC_API_KEY no Vercel.', null, E('span', 'os-b ' + (ia.ligada ? 'ok' : 'al'), ia.ligada ? 'Ligada' : 'Desligada')));
+    if (typeof ia.gasto_usd === 'number') li1.appendChild(li('Gasto no mês', 'US$ ' + ia.gasto_usd.toFixed(2) + ' de US$ ' + Number(ia.limite_usd || 0).toFixed(2) + ' (limite IA_LIMITE_MENSAL_USD)', null, null));
+    var g = E('div', 'os-rp-g'); g.style.marginTop = '10px'; corpo.appendChild(g);
+    var cp = function (rot, id, mk) { var f = E('div', 'os-rp-f'); var l = E('label', 'label', rot); l.htmlFor = id; f.appendChild(l); var i = mk(); i.id = id; f.appendChild(i); g.appendChild(f); return i; };
+    var sm = cp('Modelo', 'osIaMod', function () { var x = E('select', 'inp'); (ia.modelos || []).forEach(function (m) { var o = E('option', null, m.nome); o.value = m.id; x.appendChild(o); }); x.value = ia.modelo || ''; return x; });
+    var it = cp('Máx. de tokens por resposta (100 a 1000)', 'osIaTok', function () { var x = E('input', 'inp'); x.inputMode = 'numeric'; x.value = ia.max_tokens || ''; return x; });
+    var id = cp('Máx. de respostas da IA por conversa por dia', 'osIaDia', function () { var x = E('input', 'inp'); x.inputMode = 'numeric'; x.value = ia.max_dia || ''; return x; });
+    corpo.appendChild(B('btn-out ok', 'Salvar IA', function () {
+      Promise.all([wa('config_salvar', {chave: 'ia_modelo', valor: sm.value}), wa('config_salvar', {chave: 'ia_max_tokens', valor: Number(it.value)}), wa('config_salvar', {chave: 'ia_max_dia', valor: Number(id.value)})]).then(function (rs) {
+        var e = rs.filter(function (x) { return !x.ok; }); msg(e.length ? 'Confira os números: tokens de 100 a 1000 e respostas por dia de 1 a 200.' : 'Configuração da IA salva.', !!e.length);
+      });
+    }));
+    // respostas
+    var hk = E('div', 'os-blk-hd'); hk.appendChild(E('h2', null, 'Respostas (' + r.lista.length + ')')); corpo.appendChild(hk);
+    if (r.sem_sql) { vazio(corpo, 'A base ainda não existe.', ' Rode o SQL db/2026-12-03_kb_respostas.sql no Supabase.'); return; }
+    var bar = E('div', 'os-acs'); corpo.appendChild(bar);
+    var bu = E('input', 'inp'); bu.type = 'search'; bu.placeholder = 'Buscar tema ou palavra'; bu.setAttribute('aria-label', 'Buscar na base de respostas'); bu.value = KBS.q; bu.style.flex = '1'; bu.style.minWidth = '180px'; bar.appendChild(bu);
+    bar.appendChild(BI('os-btn pri', 'plus', 'Nova resposta', function () { KBS.ed = {ativo: true, planos: [], palavras: [], ordem: 300}; desenhaKB(corpo); }));
+    var box = E('div'); corpo.appendChild(box);
+    var desenhaLista = function () {
+      limpa(box); var q = norm(KBS.q);
+      var L = r.lista.filter(function (x) { return !q || norm(x.tema + ' ' + x.resposta + ' ' + (x.palavras || []).join(' ')).indexOf(q) > -1; });
+      if (!L.length) { vazio(box, 'Nada encontrado.'); return; }
+      var ls = E('div', 'os-list'); box.appendChild(ls);
+      L.forEach(function (x) {
+        var row = B('os-li os-kb-li', null, function () { KBS.ed = JSON.parse(JSON.stringify(x)); desenhaKB(corpo); });
+        var gg = E('div', 'g'); gg.appendChild(E('b', null, x.tema)); gg.appendChild(E('span', null, String(x.resposta || '').replace(/\s+/g, ' ').slice(0, 140))); row.appendChild(gg);
+        var bd = E('span', 'os-kb-bd');
+        if (!x.ativo) bd.appendChild(E('span', 'os-b', 'Inativa'));
+        if (x.chave) bd.appendChild(E('span', 'os-b br', 'Menu'));
+        if (x.encaminhar) bd.appendChild(E('span', 'os-b al', 'Vai p/ equipe'));
+        if (x.planos && x.planos.length) bd.appendChild(E('span', 'os-b sem', 'Planos ' + x.planos.map(function (p) { return PL_CURTO[p] || p; }).join(', ')));
+        row.appendChild(bd); ls.appendChild(row);
+      });
+    };
+    bu.addEventListener('input', function () { KBS.q = bu.value.trim(); desenhaLista(); });
+    if (KBS.ed) { box.appendChild(formKB(corpo)); return; }
+    desenhaLista();
+  }
+  function formKB(corpo) {
+    var x = KBS.ed, f = E('div', 'os-kb-form');
+    f.appendChild(E('h3', null, x.id ? 'Editar resposta' : 'Nova resposta'));
+    if (x.chave) f.appendChild(E('p', 'os-plano-tr', 'Usada pelo menu do WhatsApp (atalho "' + x.chave + '"). Pode editar o texto; para tirar do ar, desmarque "Ativa".'));
+    var campo = function (rot, id, v, tipo, max, ph) { var d = E('div', 'field'); var l = E('label', 'label', rot); l.htmlFor = id; d.appendChild(l); var i = E(tipo === 'ta' ? 'textarea' : 'input', 'inp'); i.id = id; if (tipo === 'ta') i.rows = 6; i.maxLength = max; i.value = v || ''; if (ph) i.placeholder = ph; d.appendChild(i); f.appendChild(d); return i; };
+    var tTema = campo('Tema', 'osKbTema', x.tema, null, 80);
+    var tPerg = campo('Pergunta de exemplo', 'osKbPerg', x.pergunta_exemplo, null, 300, 'ex.: consigo remarcar a gravação?');
+    var tResp = campo('Resposta (no tom do Studio: curta, próxima, sem prometer o que não está no contrato)', 'osKbResp', x.resposta, 'ta', 2000);
+    var tCl = campo('Cláusula do contrato', 'osKbCl', x.clausula, null, 60, 'ex.: 6.3 a 6.5');
+    var tPal = campo('Palavras-chave (separadas por vírgula)', 'osKbPal', (x.palavras || []).join(', '), null, 1200, 'ex.: remarcar, adiar, reagendar');
+    var pl = E('fieldset', 'os-kb-pl'); pl.appendChild(E('legend', 'label', 'Vale para os planos (nenhum marcado = todos)')); f.appendChild(pl);
+    var cks = {};
+    Object.keys(PL_CURTO).forEach(function (k) { var lb = E('label', 'ck-l'); var ck = E('input'); ck.type = 'checkbox'; ck.checked = (x.planos || []).indexOf(k) > -1; lb.appendChild(ck); lb.appendChild(E('span', null, 'Plano ' + PL_CURTO[k])); pl.appendChild(lb); cks[k] = ck; });
+    var mk = function (rot, v) { var lb = E('label', 'ck-l'); var ck = E('input'); ck.type = 'checkbox'; ck.checked = !!v; lb.appendChild(ck); lb.appendChild(E('span', null, rot)); f.appendChild(lb); return ck; };
+    var cEnc = mk('Sempre passar para a equipe (o bot não negocia este assunto)', x.encaminhar);
+    var cAt = mk('Ativa', x.ativo !== false);
+    var ac = E('div', 'os-acs'); ac.style.marginTop = '12px'; f.appendChild(ac);
+    var bs = B('btn-out ok', 'Salvar resposta', function () {
+      var item = {id: x.id || undefined, tema: tTema.value, pergunta_exemplo: tPerg.value, resposta: tResp.value, clausula: tCl.value, palavras: tPal.value, encaminhar: cEnc.checked, ativo: cAt.checked, ordem: x.ordem,
+        planos: Object.keys(cks).filter(function (k) { return cks[k].checked; })};
+      bs.disabled = true;
+      wa('kb_salvar', {item: item}).then(function (r) {
+        bs.disabled = false; if (!r.ok) return msg(r.erro || 'Não foi possível salvar.', true);
+        var L = KBS.d.lista, i = -1; L.forEach(function (y, j) { if (y.id === r.item.id) i = j; });
+        if (i > -1) L[i] = r.item; else L.push(r.item);
+        KBS.ed = null; msg('Resposta salva.'); desenhaKB(corpo);
+      });
+    });
+    ac.appendChild(bs);
+    ac.appendChild(B('btn-out', 'Cancelar', function () { KBS.ed = null; desenhaKB(corpo); }));
+    if (x.id && !x.chave) {
+      var bx = B('btn-out', 'Excluir', function () {
+        if (!bx.dataset.conf) { bx.dataset.conf = '1'; bx.textContent = 'Confirmar exclusão'; bx.classList.add('dn'); return; }
+        bx.disabled = true;
+        wa('kb_excluir', {id: x.id}).then(function (r) { bx.disabled = false; if (!r.ok) return msg(r.erro || 'Não foi possível excluir.', true); KBS.d.lista = KBS.d.lista.filter(function (y) { return y.id !== x.id; }); KBS.ed = null; msg('Resposta excluída.'); desenhaKB(corpo); });
+      });
+      ac.appendChild(bx);
+    }
+    setTimeout(function () { try { tTema.focus(); } catch (e) {} }, 30);
+    return f;
   }
 
   // ================= roteamento =================

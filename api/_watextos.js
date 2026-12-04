@@ -4,6 +4,7 @@
 export const HORARIO_PADRAO = { dias: [1, 2, 3, 4, 5], inicio: 9, fim: 18 };   // seg a sex, 9h às 18h (America/Sao_Paulo)
 export const WHATSAPP_COMERCIAL_PADRAO = '5513996057099';
 export const SITE_STUDIO = 'https://studiopulga.com.br';
+export const COMO_TRABALHAR_URL = 'https://proposta.studiopulga.com.br/como-trabalhar.html';
 
 export const MENU_PADRAO = {
   saudacao_cliente: 'hellouuu, {nome}! 💫 aqui é a assistente virtual do studio pulga. me conta como posso te ajudar ou escolhe uma opção:',
@@ -20,18 +21,24 @@ export const MENU_PADRAO = {
   handoff: 'vou chamar a equipe, já já te respondem 🫂',
   handoff_fora: 'vou chamar a equipe! nosso horário é de segunda a sexta, das 9h às 18h, então te respondem {quando} 🫂',
   visitante_planos: 'que demais! 💫 aqui você conhece o studio: {site}\n\npra falar sobre planos e valores, chama a ju no comercial, ela te explica tudinho 💌 {comercial}',
-  midia: 'recebi! 💫 arquivos pesados manda pela pasta do drive, tá? assim não perde qualidade: {drive}',
+  midia: 'recebi! 💫 da próxima vez, manda como documento pra não perder qualidade (no menu, "enviar material" tem o passo a passo). me conta onde foi, o que foi feito, quem é o arquiteto (e o @) e se pode marcar?',
+  midia_documento: 'recebi! 💫 me conta onde foi (obra e cidade), o que foi feito, quem é o arquiteto (e o @) e se pode marcar?',
   midia_sem_drive: 'recebi! 💫 arquivos pesados é melhor mandar pelo drive pra não perder qualidade. a equipe te passa o link certinho.',
   audio: 'ainda não consigo ouvir áudio por aqui 🥹 me escreve rapidinho o que precisa?',
   pausado_texto: 'os serviços estão pausados até a regularização do pagamento. no menu financeiro tem o link certinho 💌',
   sem_ia: 'escolhe uma opção do menu que eu te ajudo 💫',
+  fora_horario: 'oi! 💫 agora estamos fora do horário de atendimento ({horario}). a equipe volta {quando}.\n\nse for urgente de verdade, escreve URGENTE que eu aviso a equipe na hora 🫂',
+  recesso_fora: 'oi! 💫 estamos em recesso ({aviso}). o atendimento volta {quando}.\n\nse for urgente de verdade, escreve URGENTE que eu aviso a equipe na hora 🫂',
+  urgencia_ok: 'anotadinho! avisei a equipe agora mesmo 🫂',
 };
 
 export const MENU_CLIENTE = [
   { id: 'm_plano', titulo: 'Plano e conteúdo', descricao: 'dúvidas sobre o seu plano e as entregas' },
   { id: 'm_fin', titulo: 'Financeiro', descricao: 'boleto, pix, nota fiscal, vencimento' },
   { id: 'm_grav', titulo: 'Gravação', descricao: 'agendar, remarcar, dicas e manual' },
-  { id: 'm_mat', titulo: 'Enviar material', descricao: 'stories, referências, fotos de obra' },
+  { id: 'm_mat', titulo: 'Enviar material', descricao: 'como mandar como documento + os 4 dados' },
+  { id: 'm_rec', titulo: 'Recesso e feriados', descricao: 'quando tem atendimento e prazos' },
+  { id: 'm_como', titulo: 'Como trabalhamos', descricao: 'diária, prazos, revisões e aprovação' },
   { id: 'm_equipe', titulo: 'Falar com a equipe', descricao: 'chamo alguém do studio pra você' },
 ];
 export const MENU_VISITANTE = [
@@ -81,7 +88,8 @@ COMO O STUDIO FUNCIONA:
 - contrato: assinatura digital; primeiro pagamento na assinatura, depois todo mês no dia 10 ou 20, conforme o contrato.
 - reunião de alinhamento mensal por google meet. você só confirma datas que a equipe já marcou.
 - agendar ou remarcar gravação: colete 2 ou 3 opções de dia e horário e passe para a equipe (handoff com o resumo). nunca confirme data sozinha.
-- arquivos: sempre pela pasta do drive do cliente (ação enviar_drive), porque o whatsapp comprime.
+- arquivos e material: o cliente manda aqui no suporte, sempre como documento, com os 4 dados (veja "Como enviar material" na base de respostas).
+- "como trabalhamos": use a ação enviar_como_trabalhamos para mandar a página com as regras do studio.
 - atendimento da equipe: segunda a sexta, 9h às 18h.
 
 GRAVAÇÃO (resumo do manual do studio; use a ação enviar_manual_gravacao quando fizer sentido):

@@ -75,9 +75,10 @@
           'Toque na conversa. No topo aparecem nome, cliente e se o número é **Verificado**.',
           'Embaixo, com **Mensagem** selecionado, escreva e toque em **Enviar** (no computador: Ctrl+Enter).',
           'Para textos prontos, toque em **Respostas rápidas** e escolha uma. Para mudar a lista, use o menu **⋯** › **Editar respostas rápidas**.',
-          'Quando você responde, o robô fica em pausa nessa conversa pelas horas definidas em Ajustes (padrão 12 h) e a conversa passa a ser sua se ninguém tinha assumido.']},
+          'Quando você responde, o robô fica em pausa nessa conversa pelas horas definidas em Ajustes (padrão 12 h) e a conversa passa a ser sua se ninguém tinha assumido. Se a conversa foi assumida, a pausa continua até **Resolver**.',
+          'As mensagens escritas pela IA aparecem com a etiqueta **IA** ("IA resposta automática").']},
         {t: 'Assumir, devolver e resolver', passos: [
-          '**Assumir**: a conversa passa para você e o robô para de responder por 24 h. Use quando for cuidar do assunto.',
+          '**Assumir**: a conversa passa para você e o robô (IA e menu) para de responder nela até você tocar em **Resolver** ou **Devolver p/ IA**. Use quando for cuidar do assunto.',
           '**Devolver p/ IA**: o robô volta a responder nessa conversa.',
           '**Resolver**: tira a conversa da lista **Todas** e devolve para a IA. Antes de resolver, se quiser registrar o que foi feito, escreva um **Comentário interno** (veja abaixo). Se o cliente escrever de novo, a conversa volta sozinha.',
           'Se a conversa está com outra pessoa, o botão aparece como "Assumir (está com …)".',
@@ -94,7 +95,9 @@
           'Visitante recebe o menu **Conhecer os planos**, **Já sou cliente** e **Falar com a equipe**.',
           'Em **Já sou cliente**, o robô pede o CNPJ. Se o CNPJ estiver cadastrado, manda um código de 6 números para o **e-mail do responsável** (vale 10 minutos). O cliente digita o código no WhatsApp e o número fica confirmado.',
           'Por segurança, o robô responde sempre igual, exista ou não o CNPJ. 3 códigos errados bloqueiam o número por 24 h e a equipe é avisada. No máximo 3 códigos por dia por número. A confirmação vale 90 dias; depois o robô pede de novo.',
-          'Cliente confirmado recebe o menu **Plano e conteúdo**, **Financeiro**, **Gravação**, **Enviar material** e **Falar com a equipe**.',
+          'Cliente confirmado recebe o menu **Plano e conteúdo**, **Financeiro**, **Gravação**, **Enviar material** (como mandar como documento no iPhone e no Android + os 4 dados: onde, o que foi feito, quem e se pode marcar), **Recesso e feriados**, **Como trabalhamos** (link da página com as regras) e **Falar com a equipe**.',
+          'As respostas do menu e da IA vêm da **Base de respostas** (Ajustes). Com a IA ligada, a mensagem livre do cliente confirmado é respondida pela IA usando só a base, as regras do plano dele e as exceções da ficha, em até 3 frases. Cancelamento, negociação, valores e reclamação séria vão sempre para a equipe. Com a IA desligada, o robô mostra o menu.',
+          'Fora do horário (e no recesso), o robô avisa uma vez quando o atendimento volta. Se o cliente escrever **URGENTE**, vira alerta para a equipe (notificação no celular e WhatsApp de alerta).',
           'Todo número confirmado pelo WhatsApp entra como **Equipe**. Só o **Responsável** vê o financeiro (boletos, pix, nota). Para os outros, o robô diz que esse assunto é só com o responsável.',
           I('Para promover um número a Responsável: Clientes › abra o cliente › **Editar cadastro** › em **Números de WhatsApp**, troque o **Perfil** para **Responsável**. Salva na hora ("Perfil atualizado.").'),
           {t: 'Para promover um número a Responsável, peça ao Isaque (é feito no cadastro do cliente).', p: 'ju'},
@@ -210,6 +213,10 @@
           I('**Buscar contrato na Clicksign**: procura nos contratos já assinados (pelo nome e pelo e-mail do responsável), lê o PDF e importa se o CNPJ bater. Pode levar até 1 minuto. O cliente precisa ter CNPJ cadastrado.'),
           I('O **Valor mensal (contrato)** e o trecho lido do contrato só aparecem para o Isaque.'),
           {t: 'Só o Isaque altera o plano.', p: 'ju'}]},
+        {t: 'Exceções combinadas', passos: [
+          'Na **Visão geral**, o bloco **Exceções combinadas** mostra o que foi combinado diferente da regra geral com este cliente. O bot considera isso antes da regra geral.',
+          I('Marque **Stories sem aprovação** e/ou **Não marcar @ de arquitetos (só menção oculta)**, escreva outras combinações em **Outras combinações (texto)** e toque em **Salvar exceções**. Fica uma anotação na ficha.'),
+          {t: 'Só o Isaque altera as exceções.', p: 'ju'}]},
         {t: 'Cliente criado pelo contrato (rascunho)', p: 'isaque', passos: [
           'Contrato assinado com um CNPJ que não está cadastrado cria o cliente como **Rascunho**, com um alerta no Início.',
           'Abra a ficha, toque em **Editar cadastro** e confira **E-mail do responsável**, Asaas e números.',
@@ -293,7 +300,7 @@
       cuidado: ['Quem pediu para sair ou marcou como spam não recebe mais nada, e isso não deve ser desfeito.']},
 
     {id: 'ajustes', titulo: 'Ajustes', tela: 'ajustes', p: 'isaque',
-      resumo: 'Padrões, Pixel, metas, regras dos planos, Clicksign, usuários, notificações, WhatsApp, modelos da Meta e senhas.',
+      resumo: 'Padrões, Pixel, metas, regras dos planos, Clicksign, base de respostas e IA, usuários, notificações, WhatsApp, modelos da Meta e senhas.',
       serve: 'Configurações gerais do painel e do atendimento.',
       blocos: [
         {t: 'Metas e notificações', passos: [
@@ -306,6 +313,16 @@
           'Em **Itens inclusos** e **Não incluso** (um por linha) fica a lista completa. Pedido de algo que não está no plano: o bot explica que é serviço à parte e oferece orçamento (alerta para o Isaque, sem dar preço).',
           'Toque em **Salvar regras do …**. Fica registrado quem alterou.',
           'Em **Regras comuns** (recesso, horário, prazos, aprovação), edite e toque em **Salvar regras comuns**. **Voltar ao padrão** coloca o texto original (depois salve).']},
+        {t: 'Base de respostas (o que o bot responde)', passos: [
+          'Em **Base de respostas** ficam as respostas oficiais: tema, pergunta de exemplo, resposta, cláusula, planos em que vale e palavras-chave.',
+          'Toque numa resposta para editar, ou em **Nova resposta**. Preencha e toque em **Salvar resposta**. **Cancelar** volta para a lista.',
+          '**Vale para os planos**: sem nenhum marcado, vale para todos. **Sempre passar para a equipe**: o bot não negocia o assunto (ex.: cancelamento) e abre alerta. **Ativa** desmarcada tira a resposta do bot sem apagar.',
+          'As respostas com o selo **Menu** são usadas pelos botões do WhatsApp ("Enviar material", "Recesso e feriados"): dá para editar o texto, mas não excluir. As outras têm **Excluir** (toque de novo em **Confirmar exclusão**).',
+          'Use **Buscar tema ou palavra** para achar uma resposta.']},
+        {t: 'IA (Claude)', passos: [
+          'O bloco **IA (Claude)** mostra se a IA está **Ligada** e o gasto do mês. Ela só responde com a variável IA_ATIVA=true no Vercel (e a chave ANTHROPIC_API_KEY). Desligada, o bot fica no menu de opções.',
+          '**Modelo**: Claude Haiku 5.5 é o mais econômico (padrão); Sonnet 5.5 custa cerca de 20 vezes mais.',
+          '**Máx. de tokens por resposta** (100 a 1000, padrão 300) e **Máx. de respostas da IA por conversa por dia** (padrão 20; passando disso, o bot mostra o menu e abre um alerta). Toque em **Salvar IA**.']},
         {t: 'Clicksign (contratos)', passos: [
           'No topo de **Regras dos planos**: **Clicksign (API)** mostra se o token está configurado (variável CLICKSIGN_TOKEN no Vercel).',
           '**Webhook de contrato assinado** fica **Aguardando** até existir a variável CLICKSIGN_WEBHOOK_SECRET no Vercel. **Copiar endereço** copia o endereço para cadastrar na Clicksign.',
