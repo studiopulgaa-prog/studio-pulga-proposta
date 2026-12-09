@@ -69,6 +69,28 @@ function regrasDoPlano(p) {
 - não prometa nada além do que está no plano.`;
 }
 
+// Corpo da chamada para os modelos atuais (Haiku/Sonnet 5.5):
+// - sem temperature/top_p/top_k (valores fora do padrão dão 400);
+// - a conversa SEMPRE termina com mensagem do cliente (role user): a última do assistente (prefill) dá 400;
+// - ferramenta forçada só no Haiku (o Sonnet 5.5 recusa tool_choice "tool"; nele vai "auto" e o prompt pede a ferramenta).
+function corpoIA(modelo, maxTokens, sistema, msgs, ferramenta) {
+  const forca = /haiku/.test(String(modelo));
+  return { model: modelo, max_tokens: maxTokens, system: sistema + (forca ? '' : `\n\nResponda SEMPRE chamando a ferramenta "${ferramenta.name}".`), messages: msgs, tools: [ferramenta], tool_choice: forca ? { type: 'tool', name: ferramenta.name } : { type: 'auto' } };
+}
+// motivo do erro da API, sem chave nem texto do cliente (a mensagem de erro da Anthropic não repete o conteúdo enviado)
+const motivoErro = (j) => String((j && j.error && j.error.message) || '').replace(/sk-ant-[A-Za-z0-9_-]+/g, '[chave]').slice(0, 300);
+// garante que a última mensagem é do cliente: tira as do studio no fim e, se a mensagem atual não estiver lá, coloca no fim
+export function fecharComCliente(msgs, atual) {
+  const L = msgs.slice();
+  while (L.length && L[L.length - 1].role !== 'user') L.pop();
+  const a = String(atual || '').trim().slice(0, 1500);
+  if (a && !(L.length && String(L[L.length - 1].content).trim().endsWith(a))) {
+    if (L.length && L[L.length - 1].role === 'user') L[L.length - 1] = { role: 'user', content: L[L.length - 1].content + '\n' + a };
+    else L.push({ role: 'user', content: a });
+  }
+  return L;
+}
+
 export async function responderIA(contexto) {
   if (!iaLigada()) return { ok: false, motivo: 'desligada' };
   const uso = await usoDoMes();
@@ -94,17 +116,18 @@ ${contexto.cliente && contexto.cliente.status === 'pausado' ? '\nO cliente está
     else msgs.push({ role, content });
   }
   while (msgs.length && msgs[0].role !== 'user') msgs.shift();
-  if (!msgs.length) return { ok: false, motivo: 'sem_mensagem' };
+  const fim = fecharComCliente(msgs, contexto.mensagem_atual);
+  if (!fim.length) return { ok: false, motivo: 'sem_mensagem' };
 
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 15000);
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', signal: ctrl.signal,
       headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: cfgIA.modelo, max_tokens: cfgIA.max_tokens, temperature: 0.4, system: sistema, messages: msgs, tools: [FERRAMENTA], tool_choice: { type: 'tool', name: 'responder' } }),
+      body: JSON.stringify(corpoIA(cfgIA.modelo, cfgIA.max_tokens, sistema, fim, FERRAMENTA)),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { console.error('ia', r.status, j && j.error && j.error.type); return { ok: false, motivo: 'erro_api', status: r.status }; }
+    if (!r.ok) { console.error('ia', r.status, j && j.error && j.error.type, motivoErro(j)); return { ok: false, motivo: 'erro_api', status: r.status }; }
     const u = j.usage || {};
     const pr = MODELOS[cfgIA.modelo] || MODELOS[MODELO];
     const custo = (u.input_tokens || 0) * pr.entrada + (u.output_tokens || 0) * pr.saida;
@@ -169,10 +192,10 @@ ${regrasDoPlano(plano)}`;
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', signal: ctrl.signal,
       headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: cfgIA.modelo, max_tokens: cfgIA.max_tokens, temperature: 0.4, system: sistema, messages: [{ role: 'user', content: 'pergunta do cliente no grupo:\n' + String(pergunta).slice(0, 2000) }], tools: [FERRAMENTA_SUGERIR], tool_choice: { type: 'tool', name: 'sugerir' } }),
+      body: JSON.stringify(corpoIA(cfgIA.modelo, cfgIA.max_tokens, sistema, [{ role: 'user', content: 'pergunta do cliente no grupo:\n' + String(pergunta).slice(0, 2000) }], FERRAMENTA_SUGERIR)),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { console.error('ia sugerir', r.status, j && j.error && j.error.type); return { ok: false, motivo: 'erro_api' }; }
+    if (!r.ok) { console.error('ia sugerir', r.status, j && j.error && j.error.type, motivoErro(j)); return { ok: false, motivo: 'erro_api' }; }
     const u = j.usage || {}, pr = MODELOS[cfgIA.modelo] || MODELOS[MODELO];
     const custo = (u.input_tokens || 0) * pr.entrada + (u.output_tokens || 0) * pr.saida;
     try { await rpc('wa_uso_somar', { p_mes: mesAtual(), p_in: u.input_tokens || 0, p_out: u.output_tokens || 0, p_custo: custo }); } catch (e) { console.error('uso ia', e && e.message); }

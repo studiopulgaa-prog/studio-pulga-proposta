@@ -320,6 +320,7 @@ async function usarIA(conv, cli, contato, textoCliente) {
     excecoes: excecoesDe(cli),
     financeiro: fin, dentro_horario: await dentroHorario(), agora: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), avisos: (await avisosAtivos()).map((a) => a.texto),
     historico: await historico(conv),
+    mensagem_atual: textoCliente,   // a conversa enviada à IA sempre termina com esta mensagem do cliente
   };
   const r = await responderIA(ctx);
   if (r.ok) await salvarEstado(conv, { ...est, ia_dia: { d: hoje, n: nDia + 1 } });
