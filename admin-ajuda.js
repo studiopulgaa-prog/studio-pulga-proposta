@@ -57,7 +57,8 @@
           '**Precisam de resposta**: conversas esperando a equipe, com o tempo de espera. Toque para abrir a conversa.',
           I('**Cobranças**: vence hoje, atrasadas, aviso de pausa enviado (D+5) e clientes pausados. Toque para abrir a ficha do cliente.'),
           '**Propostas quentes**: abriram 2 vezes ou mais nos últimos 14 dias sem decidir, ou vencem hoje/amanhã. Toque para abrir a proposta.',
-          '**Follow-up de propostas**: lista de propostas com algo a fazer, com botões como **Fechou**, **Renovar**, **WhatsApp**, **Ainda não decidiu** e **Confirmar nicho**.',
+          '**Follow-up de propostas**: até 5 propostas com algo a fazer, primeiro as abertas nos últimos 14 dias e as que vencem em até 2 dias. Cada linha mostra o nome, há quantos dias foi a última ação e os botões **WhatsApp**, **Ainda não decidiu**, **Fechou** e **Perdida**. **Ver todos** mostra a lista completa.',
+          'Propostas com mais de 30 dias sem ação ficam fechadas em **Antigas (N)** (toque para abrir). Com mais de 60 dias, vão sozinhas para **Arquivadas (N)**; **Restaurar** traz de volta para a lista.',
           'Cada fila mostra até 5 itens; **Ver todos** abre a lista completa.']}
       ],
       dicas: ['Itens parados há mais de 30 dias não aparecem aqui. Para vê-los, use o filtro **Antigas (+30 dias)** no Comercial.',
@@ -168,7 +169,7 @@
           'No topo: conversão de cada etapa e **Tempo médio até fechar**.']},
         {t: 'Abrir uma proposta', passos: [
           'Toque no cartão (ou na linha). No computador o detalhe abre ao lado; feche com **Fechar** ou Esc.',
-          'Veja a validade ("Vence …"), a **Atividade do cliente** (abriu, viu aba, viu plano, escolheu, clicou no WhatsApp) e os e-mails.',
+          'Veja a validade ("Vence …"), a **Atividade do cliente** (abriu, viu aba, viu plano, escolheu, clicou no WhatsApp) e os e-mails. A atividade mostra os 5 eventos mais recentes; repetições do mesmo aparelho no mesmo minuto viram uma linha só (ex.: "Abriu a proposta (3x)"). **Ver tudo** mostra o resto.',
           '**Copiar link** copia o link exclusivo do cliente.',
           '**WhatsApp** abre um texto pronto (**Envio do link**, **Lembrete** ou **Vence amanhã**). Revise e toque em **Abrir WhatsApp**. Sem número cadastrado, ele pede o número antes (**Trocar número** muda depois).',
           '**E-mail** envia (ou reenvia) a proposta por e-mail. Só funciona com e-mail cadastrado e proposta ativa.']},

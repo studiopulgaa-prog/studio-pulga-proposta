@@ -198,6 +198,7 @@
       INI.d = rs[0]; desenhaInicio(rs[0], rs[1], rs[2] && rs[2].ok ? rs[2].lista : []);
     });
     wa('pend_abertas').then(desenhaPendCad);
+    carregaRest().then(function () { if (window.renderInicioFollow) renderInicioFollow(); });
   }
   function lista5(box, itens, desenha, verTodos, vazioT) {
     limpa(box); var L = E('div', 'os-list'); box.appendChild(L);
@@ -1087,6 +1088,15 @@
     if (m) osFicha(m[1]); else if (/^#(financeiro|fin)$/.test(location.hash) && EU() === 'isaque') irPara('fin'); else if (location.hash === '#atend') irPara('atend');
   };
 
+  // ===== PARTE 4: arquivo automático do follow-up (Restaurar) =====
+  function carregaRest() { return wa('follow_restauradas').then(function (r) { window.FOLLOW_REST = r && r.ok ? r.mapa : {}; }); }
+  window.osRestaurarFollow = function (id) {
+    wa('follow_restaurar', {id: id}).then(function (r) {
+      if (!r.ok) return msg(r.erro || 'erro', true);
+      window.FOLLOW_REST = window.FOLLOW_REST || {}; window.FOLLOW_REST[id] = r.restaurada_em || new Date().toISOString();
+      msg('Proposta restaurada para o follow-up.'); if (window.renderInicioFollow) renderInicioFollow();
+    });
+  };
   // ===== PARTE 3: cliente novo a partir da proposta fechada =====
   function copiarTxt(t, ok) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { msg(ok); }, function () { prompt('Copie:', t); }); }
   function painel(titulo) {

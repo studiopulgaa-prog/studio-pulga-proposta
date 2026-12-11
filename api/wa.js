@@ -226,6 +226,19 @@ async function admin(req, res, b) {
         return res.json(r);
       }
       case 'onb_senha_temp': if (!UUID.test(String(b.id || ''))) return res.json({ ok: false, erro: 'id' }); return res.json(await NV.senhaTemporaria(b.id));
+      // ----- follow-up: arquivo automático (mais de 60 dias sem ação) e "Restaurar" (parte 4)
+      case 'follow_restauradas': {
+        try { const L = (await get('os_follow', {}, 'restaurada_em desc', 1000)) || []; const m = {}; L.forEach((x) => { m[x.proposta_id] = x.restaurada_em; }); return res.json({ ok: true, mapa: m }); }
+        catch (e) { return res.json({ ok: true, mapa: {}, sem_sql: true }); }
+      }
+      case 'follow_restaurar': {
+        if (!UUID.test(String(b.id || ''))) return res.json({ ok: false, erro: 'id' });
+        try {
+          const ja = await um('os_follow', { proposta_id: b.id });
+          const r = ja ? await upd('os_follow', { proposta_id: b.id }, { restaurada_em: agoraIso(), restaurada_por: u }) : await ins('os_follow', { proposta_id: b.id, restaurada_por: u });
+          return res.json({ ok: true, restaurada_em: r && r.restaurada_em });
+        } catch (e) { return res.json({ ok: false, erro: 'falta rodar o SQL db/2026-12-11_follow_arquivo.sql no Supabase' }); }
+      }
       case 'equipe_salvar': {
         if (!UUID.test(String(b.cliente_id || ''))) return res.json({ ok: false, erro: 'cliente' });
         const cli = await um('wa_clientes', { id: b.cliente_id }); if (!cli) return res.json({ ok: false, erro: 'cliente não encontrado' });

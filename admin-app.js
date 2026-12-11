@@ -182,7 +182,7 @@
       var mot = [], prio = 9, ac = null, ic = 'eye', cls = '';
       var esc = escolha(p), rest = Date.parse(p.expira_em) - Date.now(), fol = followDe(p), acoes = [];
       if (fol === 'escolheu' && p.seq_status !== 'descadastrada') { mot.push(escolhaTxt(p) + ' — confirmar fechamento'); prio = 1; ic = 'check'; cls = 'ok'; ac = {t: 'Fechou', c: 'ok', f: function () { mudaFollow(p, 'fechou'); }}; }
-      if (s === 'ativa' && rest > 0 && rest <= 86400000 && fol !== 'fechou' && fol !== 'perdido') { mot.push('Vence ' + quando(p.expira_em)); if (prio > 2) { prio = 2; ic = 'clock'; ac = {t: 'Renovar', f: function () { histReativar(p.id); }}; } }
+      if (s === 'ativa' && rest > 0 && rest <= 2 * 86400000 && fol !== 'fechou' && fol !== 'perdido') { mot.push('Vence ' + quando(p.expira_em)); if (prio > 2) { prio = 2; ic = 'clock'; ac = {t: 'Renovar', f: function () { histReativar(p.id); }}; } }
       if (s === 'ativa' && nDv(p) > 3) { mot.push('Aberta em ' + nDv(p) + ' aparelhos'); if (prio > 3) { prio = 3; ic = 'phone'; cls = 'al'; } }
       var ult = Math.max(Date.parse(acs(p).ultimo || '') || NaN, Date.parse(p.follow_em || '') || 0);   // uma marcação sua também conta como resposta
       var parado = nAb(p) > 0 && !esc && fol !== 'fechou' && fol !== 'perdido' && isFinite(ult) && Date.now() - ult >= 5 * 86400000;
@@ -193,26 +193,41 @@
       if (s !== 'ativa' && !parado && !(fol === 'escolheu')) return;   // das expiradas, só "abriu e não respondeu" e "escolheu"
       if (semNicho(p)) { mot.push('Confirmar nicho'); if (prio > 5) { prio = 5; ic = 'tag'; } if (!ac) ac = {t: 'Confirmar nicho', f: function () { nichoMulher(p); }}; }
       if (!mot.length) return;
-      itens.push({p: p, mot: mot, prio: prio, ac: ac, acoes: acoes, ic: ic, cls: cls, rest: rest});
+      // última ação: criação, abertura, sua marcação, escolha do cliente ou "Restaurar" do arquivo
+      var ua = Math.max(Date.parse(p.criado_em) || 0, Date.parse(acs(p).ultimo || '') || 0, Date.parse(p.follow_em || '') || 0, Date.parse((p.escolha && p.escolha.em) || '') || 0, Date.parse((window.FOLLOW_REST || {})[p.id] || '') || 0);
+      var recente = Date.now() - (Date.parse(acs(p).ultimo || '') || 0) <= 14 * 86400000, vence2 = s === 'ativa' && rest > 0 && rest <= 2 * 86400000;
+      itens.push({p: p, mot: mot, prio: prio, ac: ac, acoes: acoes, ic: ic, cls: cls, rest: rest, ua: ua, dias: Math.floor((Date.now() - ua) / 86400000), topo: recente || vence2});
     });
-    itens.sort(function (a, b) { return a.prio - b.prio || a.rest - b.rest; });
+    // prioridade: abertas nos últimos 14 dias e que vencem em até 2 dias; depois a ordem de sempre
+    itens.sort(function (a, b) { return (b.topo ? 1 : 0) - (a.topo ? 1 : 0) || a.prio - b.prio || a.rest - b.rest; });
+    var arquivadas = itens.filter(function (x) { return x.dias > 60; }), antigas = itens.filter(function (x) { return x.dias > 30 && x.dias <= 60; });
+    itens = itens.filter(function (x) { return x.dias <= 30; });
     $('inAtN').textContent = itens.length ? String(itens.length) : '';
     var w = limpa($('inAtencao'));
     var box = E('div', 'lst'); w.appendChild(box);
-    if (!itens.length) { box.appendChild(E('div', 'vazio', !LIS.ok && !_lista.length ? 'Carregando…' : _lista.length ? 'Tudo em dia. Nenhuma proposta precisa de atenção agora.' : 'Nenhuma proposta ainda. Crie a primeira em "Nova proposta".')); return; }
-    itens.slice(0, 8).forEach(function (x) {
-      var r = E('div', 'lst-i');
-      var ic = E('div', 'lst-ic' + (x.cls ? ' ' + x.cls : '')); ic.appendChild(Ic(x.ic, 18));
+    if (!itens.length) { box.appendChild(E('div', 'vazio', !LIS.ok && !_lista.length ? 'Carregando…' : _lista.length ? 'Tudo em dia. Nenhuma proposta precisa de atenção agora.' : 'Nenhuma proposta ainda. Crie a primeira em "Nova proposta".')); }
+    // linha compacta: nome · há X dias · WhatsApp / Ainda não decidiu / Fechou / Perdida
+    var linha = function (x, alvo, arq) {
+      var r = E('div', 'lst-i dupla fu-l');
       var tx = E('button', 'lst-tx'); tx.type = 'button'; tx.style.cssText = 'border:none;background:none;text-align:left;padding:0;min-height:44px;justify-content:center;';
-      tx.appendChild(E('b', null, x.p.cliente)); tx.appendChild(E('span', null, x.mot.join(' · ')));
+      tx.appendChild(E('b', null, x.p.cliente)); tx.appendChild(E('span', null, (x.dias <= 0 ? 'hoje' : 'há ' + x.dias + (x.dias === 1 ? ' dia' : ' dias')) + (x.mot[0] ? ' · ' + x.mot[0] : '')));
       tx.setAttribute('aria-label', 'Abrir ' + x.p.cliente + ': ' + x.mot.join(', '));
       tx.addEventListener('click', function () { abrirDetalhe(x.p.id, 'inicio'); });
-      r.appendChild(ic); r.appendChild(tx);
-      var lista = x.acoes && x.acoes.length ? x.acoes : [x.ac || {t: 'Ver', f: function () { abrirDetalhe(x.p.id, 'inicio'); }}];
-      var bx = E('div', 'lst-as'); if (lista.length > 1) r.classList.add('dupla');
-      lista.forEach(function (a) { var bt = B('lst-a' + (a.c ? ' ' + a.c : ''), null, a.t, a.f); bt.setAttribute('aria-label', a.t + ': ' + x.p.cliente); bx.appendChild(bt); });
-      r.appendChild(bx); box.appendChild(r);
-    });
+      r.appendChild(tx);
+      var bx = E('div', 'lst-as');
+      var A = arq ? [{t: 'Restaurar', c: 'ok', f: function () { if (window.osRestaurarFollow) osRestaurarFollow(x.p.id); }}]
+        : [{t: 'WhatsApp', f: function () { abrirWhats(x.p); }}, {t: 'Ainda não decidiu', f: function () { mudaFollow(x.p, 'nao_decidiu'); }}, {t: 'Fechou', c: 'ok', f: function () { mudaFollow(x.p, 'fechou'); }}, {t: 'Perdida', f: function () { mudaFollow(x.p, 'perdido'); }}];
+      A.forEach(function (a) { var bt = B('lst-a' + (a.c ? ' ' + a.c : ''), null, a.t, a.f); bt.setAttribute('aria-label', a.t + ': ' + x.p.cliente); bx.appendChild(bt); });
+      r.appendChild(bx); alvo.appendChild(r);
+    };
+    (INI.fuTodos ? itens : itens.slice(0, 5)).forEach(function (x) { linha(x, box); });
+    if (itens.length > 5) { var vt = B('lst-mais', null, INI.fuTodos ? 'Mostrar menos' : 'Ver todos (' + itens.length + ')', function () { INI.fuTodos = !INI.fuTodos; renderInicio(); }); box.appendChild(vt); }
+    var grupo = function (tit, L, arq) {
+      if (!L.length) return; var d = E('details', 'fu-grp'); var sm = E('summary', null, tit + ' (' + L.length + ')'); d.appendChild(sm);
+      if (arq) d.appendChild(E('p', 'fu-p', 'Sem nenhuma ação há mais de 60 dias. Restaurar traz de volta para a lista.'));
+      var b2 = E('div', 'lst'); d.appendChild(b2); L.forEach(function (x) { linha(x, b2, arq); }); w.appendChild(d);
+    };
+    grupo('Antigas', antigas, false); grupo('Arquivadas', arquivadas, true);
     if (itens.length > 8) { var m = B('btn-out', null, 'Ver todas as propostas', function () { irPara('propostas'); }); m.style.cssText = 'width:100%;margin-top:8px;'; w.appendChild(m); }
   }
   var EV_TXT = {abriu: 'Abriu a proposta', viu_aba: 'Viu a aba', viu_plano: 'Viu o plano', clicou_whatsapp: 'Clicou no WhatsApp', escolheu_plano: 'Escolheu'};
@@ -433,12 +448,18 @@
       var evs = X.eventos || [], ant = X.antigos || {}, num = {}, nAp = 0;
       evs.slice().reverse().forEach(function (e) { if (!num[e.aparelho]) num[e.aparelho] = ++nAp; });
       if (!evs.length && !(ant.aberturas > 0)) tl.appendChild(tlItem('mu', 'Ainda não abriu', 'Criada ' + quando(p.criado_em)));
-      var mostra = X.todos ? evs : evs.slice(0, 25);
-      mostra.forEach(function (e) {
-        var cls = e.tipo === 'escolheu_plano' || e.tipo === 'clicou_whatsapp' ? 'ok' : e.tipo === 'abriu' ? '' : 'mu';
-        tl.appendChild(tlItem(cls, evTxt(e), quando(e.em) + ' · Aparelho ' + num[e.aparelho] + ' · ' + apTxt(e)));
+      // repetições do mesmo aparelho, mesmo tipo e mesmo minuto viram uma linha só ("3x")
+      var grp = [];
+      evs.forEach(function (e) {
+        var k = e.aparelho + '|' + e.tipo + '|' + (e.detalhe || '') + '|' + String(e.em || '').slice(0, 16), u = grp[grp.length - 1];
+        if (u && u.k === k) u.n++; else grp.push({k: k, e: e, n: 1});
       });
-      if (evs.length > mostra.length) { var mm = B('lnk', null, 'Ver mais ' + (evs.length - mostra.length) + ' eventos', function () { X.todos = true; renderDetalhe(); }); mm.style.width = '100%'; tl.appendChild(mm); }
+      var mostra = X.todos ? grp : grp.slice(0, 5);
+      mostra.forEach(function (g) {
+        var e = g.e, cls = e.tipo === 'escolheu_plano' || e.tipo === 'clicou_whatsapp' ? 'ok' : e.tipo === 'abriu' ? '' : 'mu';
+        tl.appendChild(tlItem(cls, evTxt(e) + (g.n > 1 ? ' (' + g.n + 'x)' : ''), quando(e.em) + ' · Aparelho ' + num[e.aparelho] + ' · ' + apTxt(e)));
+      });
+      if (grp.length > 5) { var mm = B('lnk', null, X.todos ? 'Mostrar só os 5 últimos' : 'Ver tudo (' + grp.length + ')', function () { X.todos = !X.todos; renderDetalhe(); }); mm.style.width = '100%'; tl.appendChild(mm); }
       if (ant.aberturas > 0) {
         var it = tlItem('mu', ant.aberturas + (ant.aberturas === 1 ? ' abertura' : ' aberturas') + ' antes do registro detalhado',
           (ant.primeiro ? 'de ' + quando(ant.primeiro) + ' a ' + quando(ant.ultimo) : '') + (ant.aparelhos ? ' · ' + ant.aparelhos + (ant.aparelhos === 1 ? ' aparelho' : ' aparelhos') : '') + ' · Aparelho não identificado (registro antigo)');
@@ -512,6 +533,7 @@
     hModal(txt[0], nome + '. ' + txt[1], null, [{t: 'Voltar', f: hFechar}, {t: 'Confirmar', c: 'pri', f: roda}]);
   }
   window.mudaFollow = mudaFollow;
+  window.renderInicioFollow = function () { renderInicio(); };
   function pedeDias(p) {
     var esc = 7;
     var refs = hModal('Renovar por quantos dias?', p.cliente + ' está ' + (st(p) === 'cancelada' ? 'cancelada' : 'expirada') + '. Para marcar "Ainda não decidiu", o link volta a abrir por:', function (c) {
