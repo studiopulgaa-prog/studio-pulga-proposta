@@ -146,6 +146,7 @@ async function receberCnpj(conv, estado, t) {
     return diz(conv, await txt('limite_codigos'));
   }
   let cli = await um('wa_clientes', { cnpj, 'status!=': 'encerrado' });
+  if (cli && cli.status === 'rascunho') cli = null;   // rascunho (status novo) = ainda não é cliente para o bot
   if (cli && cli.rascunho === true) cli = null;   // criado pelo contrato e ainda não conferido pelo Isaque: não recebe código
   // resposta sempre igual, exista ou não o CNPJ (não confirmamos quem é cliente)
   await salvarEstado(conv, { ...estado, passo: 'codigo', erros_cnpj: 0, tentativas: estado.tentativas || 0 });
@@ -402,7 +403,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
   // Número não verificado: não salva nada (o fluxo de visitante pede a verificação por CNPJ).
   if (e.info && contato && contato.ativo && contato.cliente_id && contato.verificado_em && Date.parse(contato.verificado_em) >= Date.now() - REVALIDAR_DIAS * 24 * H) {
     const cliM = await um('wa_clientes', { id: contato.cliente_id });
-    if (cliM && cliM.status !== 'encerrado' && cliM.rascunho !== true) {
+    if (cliM && !['encerrado', 'rascunho'].includes(cliM.status) && cliM.rascunho !== true) {
       try {
         const row = await DR.enfileirar({ cli: cliM, conv, msgId: msg.id, media: e.info, legenda: e.texto });
         if (row && row.status === 'pendente') ctx.drive = DR.processar(row, Date.now() + 45000);
@@ -426,7 +427,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
 
   const verificado = contato && contato.ativo && contato.cliente_id && contato.verificado_em;
   const cli = verificado ? await um('wa_clientes', { id: contato.cliente_id }) : null;
-  const cliOk = cli && cli.status !== 'encerrado' && cli.rascunho !== true ? cli : null;
+  const cliOk = cli && !['encerrado', 'rascunho'].includes(cli.status) && cli.rascunho !== true ? cli : null;
 
   // ----- fora do horário ou recesso: avisa uma vez por período quando o atendimento volta; "URGENTE" vira alerta
   if (!(await dentroHorario())) {
@@ -440,7 +441,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
   }
 
   // ----- visitante (ou número ainda não confirmado)
-  if (!cli || cli.status === 'encerrado' || cli.rascunho === true) {
+  if (!cli || ['encerrado', 'rascunho'].includes(cli.status) || cli.rascunho === true) {
     if (e.id === 'v_planos') {
       const com = normTel(await config('whatsapp_comercial', WHATSAPP_COMERCIAL_PADRAO)) || WHATSAPP_COMERCIAL_PADRAO;
       return diz(conv, await txt('visitante_planos', { site: SITE_STUDIO, comercial: 'https://wa.me/' + com }));

@@ -430,7 +430,16 @@
   };
 
   // ================= Clientes =================
-  var CL = {d: null, f: 'todos', q: ''};
+  var CL = {d: null, f: 'todos', q: '', ord: 'nome'};
+  var STATUS = {onboarding: ['Onboarding', 'br'], ativo: ['Ativo', 'ok'], pausado: ['Pausado', 'er'], encerrado: ['Encerrado', ''], rascunho: ['Rascunho', 'al']};
+  var NICHO_NOME = {arquiteto: 'Arquiteto(a)', loja: 'Loja', construtora: 'Construtora', planejados: 'Planejados', automacao: 'Automação', revestimento: 'Revestimento', materiais: 'Materiais de construção', outro: 'Outro'};
+  function stCli(c) { return c.rascunho && c.status !== 'encerrado' ? 'rascunho' : c.status || 'ativo'; }
+  function terminoTxt(t, dias) {
+    if (!t) return '';
+    var d = new Date(t + 'T12:00:00').toLocaleDateString('pt-BR');
+    if (dias == null) return d;
+    return d + (dias < 0 ? ' · venceu há ' + -dias + (dias === -1 ? ' dia' : ' dias') : dias <= 60 ? ' · vence em ' + dias + (dias === 1 ? ' dia' : ' dias') : '');
+  }
   var FIN = {em_dia: ['Em dia', 'ok'], vence_hoje: ['Vence hoje', 'al'], atrasado: ['Atrasado', 'er'], pausado: ['Pausado', 'er'], encerrado: ['Encerrado', ''], sem_asaas: ['Sem Asaas', ''], desconhecido: ['—', '']};
   function osClientes() {
     var sc = limpa($('scrClientes'));
@@ -444,26 +453,36 @@
   function tabelaCl() {
     var w = limpa($('osClCorpo')), r = CL.d; if (!w) return;
     if (!r || !r.ok || !Array.isArray(r.lista)) { erro(w, 'Não foi possível carregar os clientes: ' + ((r && r.erro) || ''), osClientes); return; }
-    var F = {todos: function () { return true; }, em_dia: function (c) { return c.financeiro === 'em_dia'; }, atrasado: function (c) { return c.financeiro === 'atrasado'; }, pausado: function (c) { return c.status === 'pausado'; }, sem_resp: function (c) { return !c.responsavel_ok && c.status !== 'encerrado'; }, encerrado: function (c) { return c.status === 'encerrado'; }};
+    var stIs = function (k) { return function (c) { return stCli(c) === k; }; };
+    var F = {todos: function (c) { return stCli(c) !== 'encerrado'; }, onboarding: stIs('onboarding'), ativo: stIs('ativo'), pausado: stIs('pausado'), rascunho: stIs('rascunho'), encerrado: stIs('encerrado'), atrasado: function (c) { return c.financeiro === 'atrasado'; }};
     var ch = limpa($('osClCh'));
-    [['todos', 'Todos'], ['em_dia', 'Em dia'], ['atrasado', 'Atrasados'], ['pausado', 'Pausados'], ['sem_resp', 'Sem responsável verificado'], ['encerrado', 'Encerrados']].forEach(function (x) {
+    [['todos', 'Todos'], ['onboarding', 'Onboarding'], ['ativo', 'Ativos'], ['pausado', 'Pausados'], ['rascunho', 'Rascunho'], ['encerrado', 'Encerrados'], ['atrasado', 'Atrasados']].forEach(function (x) {
+      if (['onboarding', 'rascunho'].indexOf(x[0]) > -1 && !r.lista.filter(F[x[0]]).length && CL.f !== x[0]) return;   // só aparece quando há
       var n = r.lista.filter(F[x[0]]).length, b = B('os-chip' + (CL.f === x[0] ? ' on' : ''), null, function () { CL.f = x[0]; tabelaCl(); }); b.appendChild(document.createTextNode(x[1])); b.appendChild(E('span', 'n', String(n))); b.setAttribute('aria-pressed', CL.f === x[0] ? 'true' : 'false'); ch.appendChild(b);
     });
+    var ordL = E('label', 'os-ord'); ordL.appendChild(E('span', null, 'Ordenar')); var ord = E('select', 'inp'); ord.setAttribute('aria-label', 'Ordenar clientes');
+    [['nome', 'Nome'], ['termino', 'Término (mais próximo)']].forEach(function (o) { var op = E('option', null, o[1]); op.value = o[0]; ord.appendChild(op); }); ord.value = CL.ord;
+    ord.addEventListener('change', function () { CL.ord = ord.value; tabelaCl(); }); ordL.appendChild(ord); ch.appendChild(ordL);
     if (r.erro_asaas) erro(w, 'Situação financeira indisponível (Asaas: ' + r.erro_asaas + ').');
     var nq = norm(CL.q), L = r.lista.filter(F[CL.f]).filter(function (c) { return !nq || norm(c.nome + ' ' + c.contato).indexOf(nq) > -1; });
+    L.sort(CL.ord === 'termino' ? function (a, b) { return (a.termino ? 0 : 1) - (b.termino ? 0 : 1) || String(a.termino || '').localeCompare(String(b.termino || '')) || a.nome.localeCompare(b.nome); } : function (a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); });
     if (!r.lista.length) { vazio(w, 'Nenhum cliente cadastrado ainda.', EU() === 'isaque' ? 'Use "Novo cliente" para cadastrar CNPJ, e-mail do responsável e o ID do Asaas.' : 'O Isaque cadastra os clientes.'); return; }
     if (!L.length) { vazio(w, 'Nenhum cliente neste filtro.'); return; }
     var tw = E('div', 'os-tw'), t = E('table', 'os-t'); tw.appendChild(t);
-    var th = E('thead'), tr = E('tr'); ['Empresa', 'Plano', 'Vencimento', 'Financeiro', 'WhatsApp', 'Onboarding'].forEach(function (h) { var x = E('th', null, h); x.scope = 'col'; tr.appendChild(x); }); th.appendChild(tr); t.appendChild(th);
+    var COLS = ['Nome', 'Plano'].concat(EU() === 'isaque' ? ['Valor'] : []).concat(['Vencimento', 'Término', 'Status']);
+    var th = E('thead'), tr = E('tr'); COLS.forEach(function (h) { var x = E('th', null, h); x.scope = 'col'; tr.appendChild(x); }); th.appendChild(tr); t.appendChild(th);
     var tb = E('tbody'); t.appendChild(tb);
     L.forEach(function (c) {
       var r2 = E('tr'); r2.tabIndex = 0; r2.addEventListener('click', function () { osFicha(c.id); }); r2.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') osFicha(c.id); });
-      var c0 = E('td'); c0.appendChild(E('b', null, c.nome)); if (c.contato) c0.appendChild(E('span', 'sub', c.contato)); if (c.rascunho) c0.appendChild(E('span', 'os-b al', 'Rascunho')); r2.appendChild(c0);
+      var c0 = E('td'); c0.appendChild(E('b', null, c.nome)); if (c.contato) c0.appendChild(E('span', 'sub', c.contato)); if (c.nicho) c0.appendChild(E('span', 'sub', NICHO_NOME[c.nicho] || c.nicho)); r2.appendChild(c0);
       var cP = E('td', null, c.plano || '—'); if (c.plano_a_confirmar || (!c.plano && c.status !== 'encerrado')) { cP.appendChild(document.createElement('br')); cP.appendChild(E('span', 'os-b al', 'Plano a confirmar')); } r2.appendChild(cP);
+      if (EU() === 'isaque') r2.appendChild(E('td', null, c.valor || '—'));
       r2.appendChild(E('td', null, c.vencimento_dia ? 'dia ' + c.vencimento_dia : '—'));
-      var f = FIN[c.status === 'encerrado' ? 'encerrado' : c.financeiro] || FIN.desconhecido, c3 = E('td'); c3.appendChild(E('span', 'os-b ' + f[1], c.financeiro === 'atrasado' ? 'Atrasado ' + c.dias_atraso + 'd' : f[0])); r2.appendChild(c3);
-      var c4 = E('td'); c4.appendChild(document.createTextNode(c.numeros + (c.numeros === 1 ? ' número' : ' números'))); c4.appendChild(E('span', 'sub', c.responsavel_ok ? 'responsável verificado' : 'sem responsável verificado')); r2.appendChild(c4);
-      var c5 = E('td'); c5.appendChild(E('span', 'os-b ' + (c.onboarding ? 'ok' : ''), c.onboarding ? 'Senha: ' + c.onboarding : 'Sem senha')); r2.appendChild(c5);
+      var cT = E('td'); if (c.termino) { cT.appendChild(document.createTextNode(new Date(c.termino + 'T12:00:00').toLocaleDateString('pt-BR'))); if (c.dias_termino != null && c.dias_termino <= 60) cT.appendChild(E('span', 'os-b ' + (c.dias_termino < 0 ? 'er' : 'al'), c.dias_termino < 0 ? 'Venceu' : 'Vence em ' + c.dias_termino + 'd')); } else cT.textContent = '—'; r2.appendChild(cT);
+      var sk2 = STATUS[stCli(c)] || STATUS.ativo, f = FIN[c.financeiro] || FIN.desconhecido, c3 = E('td'); c3.appendChild(E('span', 'os-b ' + sk2[1], sk2[0]));
+      if (stCli(c) !== 'encerrado' && ['atrasado', 'em_dia', 'vence_hoje'].indexOf(c.financeiro) > -1) c3.appendChild(E('span', 'sub', c.financeiro === 'atrasado' ? 'Atrasado ' + c.dias_atraso + 'd' : f[0]));
+      if (!c.responsavel_ok && stCli(c) !== 'encerrado') c3.appendChild(E('span', 'sub', 'sem responsável verificado'));
+      r2.appendChild(c3);
       tb.appendChild(r2);
     });
     w.appendChild(tw);
@@ -488,10 +507,9 @@
     hd.appendChild(E('div', 'os-fc-av', String(c.nome || '?').trim().split(/\s+/).slice(0, 2).map(function (x) { return x[0]; }).join('').toUpperCase()));
     var tx = E('div'); tx.style.flex = '1'; tx.style.minWidth = '0'; tx.appendChild(E('h1', null, c.nome));
     var m = E('div', 'm');
-    m.appendChild(E('span', 'os-b ' + (c.status === 'ativo' ? 'ok' : c.status === 'pausado' ? 'er' : ''), c.status === 'ativo' ? 'Ativo' : c.status === 'pausado' ? 'Pausado' : 'Encerrado'));
+    var stc = STATUS[stCli(c)] || STATUS.ativo; m.appendChild(E('span', 'os-b ' + stc[1], stc[0]));
     if (c.plano) m.appendChild(E('span', null, c.plano));
     if (!c.plano || c.plano_status === 'a_confirmar') m.appendChild(E('span', 'os-b al', 'Plano a confirmar'));
-    if (c.rascunho) m.appendChild(E('span', 'os-b al', 'Rascunho'));
     if (c.vencimento_dia) m.appendChild(E('span', null, '· vence dia ' + c.vencimento_dia));
     if (r.situacao) { var f = FIN[r.situacao] || FIN.desconhecido; m.appendChild(E('span', 'os-b ' + f[1], f[0])); }
     if (r.financeiro && r.financeiro.abertos) { var at = r.financeiro.abertos.filter(function (p) { return p.dias > 0; }); m.appendChild(E('span', 'os-b ' + (at.length ? 'er' : 'ok'), at.length ? 'Atrasado ' + Math.max.apply(null, at.map(function (p) { return p.dias; })) + ' dias' : 'Em dia')); }
@@ -554,9 +572,35 @@
     if (!toks.length) return [];
     return (KB.lista || window._lista || []).filter(function (p) { var n = norm(p.cliente); return toks.some(function (t) { return n.indexOf(t) > -1; }); });
   }
+  // ---- cartão único: contrato, situação, dados cadastrais e pendências (Parte 3)
+  function cartaoCliente(w, r) {
+    var c = r.cliente, card = E('div', 'os-cc'); w.appendChild(card);
+    var top = E('div', 'os-cc-g'); card.appendChild(top);
+    var item = function (rot, val, extra) { var d = E('div', 'os-cc-i'); d.appendChild(E('span', 'k', rot)); var v = E('b', null, val || '—'); d.appendChild(v); if (extra) d.appendChild(extra); top.appendChild(d); };
+    var st = STATUS[stCli(c)] || STATUS.ativo;
+    item('Plano', c.plano || (c.plano_codigo ? PLN[c.plano_codigo] : 'A confirmar'));
+    if (EU() === 'isaque') item('Valor mensal', c.valor_mensal || '');
+    item('Vencimento', c.vencimento_dia ? 'dia ' + c.vencimento_dia : '');
+    item('Início', c.inicio_contrato ? new Date(c.inicio_contrato + 'T12:00:00').toLocaleDateString('pt-BR') : '');
+    var av = null; if (c.termino && c.dias_termino != null && c.dias_termino <= 60) av = E('span', 'os-b ' + (c.dias_termino < 0 ? 'er' : 'al'), c.dias_termino < 0 ? 'Contrato vencido' : 'Vence em ' + c.dias_termino + (c.dias_termino === 1 ? ' dia' : ' dias'));
+    item('Término', c.termino ? new Date(c.termino + 'T12:00:00').toLocaleDateString('pt-BR') : '', av);
+    item('Status', st[0]);
+    item('Nicho', NICHO_NOME[c.nicho] || '');
+    var sit = r.situacao ? (FIN[r.situacao] || FIN.desconhecido)[0] : r.financeiro && r.financeiro.abertos ? (r.financeiro.abertos.some(function (p) { return p.dias > 0; }) ? 'Atrasado' : 'Em dia') : (c.asaas_customer_id ? '—' : 'Sem Asaas');
+    item('Situação no Asaas', sit);
+    var cad = E('div', 'os-cc-cad'); card.appendChild(cad);
+    cad.appendChild(E('h3', null, 'Dados cadastrais'));
+    var resp = [c.nome_responsavel, c.email_responsavel, c.telefone_responsavel ? fmtTel(c.telefone_responsavel) : ''].filter(Boolean).join(' · ');
+    dl(cad, [['Razão social', c.razao_social], ['Nome fantasia', c.nome_fantasia], ['CNPJ', c.cnpj ? c.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : ''], ['Endereço', c.endereco], ['Instagram', c.instagram],
+      ['Responsável', resp], ['E-mail financeiro', c.email_financeiro], ['Contato', c.contato], ['Asaas', c.asaas_customer_id], ['Cliente desde', c.criado_em ? new Date(c.criado_em).toLocaleDateString('pt-BR') : ''], ['Observações', c.observacoes]]);
+    if (c.clicksign_url) { var a = E('a', 'os-btn sm'); a.href = c.clicksign_url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.appendChild(I('link')); a.appendChild(E('span', null, 'Contrato na Clicksign')); cad.appendChild(a); }
+    if (EU() === 'isaque' && r.ficha_sql === false) cad.appendChild(E('p', 'os-plano-tr', 'Para guardar nicho, início/término e os dados cadastrais, rode o SQL db/2026-12-11_ficha_cliente.sql.'));
+    var pend = E('div', 'os-cc-pend'); pend.id = 'osPendCli'; card.appendChild(pend);
+    if (window.osDesenhaPendCli) window.osDesenhaPendCli(pend, r);
+  }
   function abaGeral(w, r) {
     var c = r.cliente;
-    dl(w, [['Contato', c.contato], ['Vencimento', c.vencimento_dia ? 'dia ' + c.vencimento_dia : ''], ['CNPJ', c.cnpj ? c.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : ''], ['E-mail do responsável', c.email_responsavel], ['Asaas', c.asaas_customer_id], ['Cliente desde', c.criado_em ? new Date(c.criado_em).toLocaleDateString('pt-BR') : ''], ['Observações', c.observacoes]]);
+    cartaoCliente(w, r);
     blocoPlano(w, c);
     blocoExcecoes(w, c);
     blocoDrive(w, c, r.drive);

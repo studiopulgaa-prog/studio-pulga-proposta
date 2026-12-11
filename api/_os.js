@@ -23,6 +23,21 @@ export async function sqlPronto() {
   try { await contar('wa_notas', {}); SQL = { t: Date.now(), ok: true }; } catch (e) { SQL = { t: Date.now(), ok: false }; }
   return SQL.ok;
 }
+// colunas da ficha completa (db/2026-12-11_ficha_cliente.sql): até rodar o SQL, o cadastro ignora os campos novos
+let FICHA = { t: 0, ok: false };
+export async function fichaPronta() {
+  if (Date.now() - FICHA.t < 60000) return FICHA.ok;
+  try { await contar('wa_clientes', { nicho: null }); FICHA = { t: Date.now(), ok: true }; } catch (e) { FICHA = { t: Date.now(), ok: false }; }
+  return FICHA.ok;
+}
+export const ehRascunho = (c) => !!c && (c.rascunho === true || c.status === 'rascunho');
+// término do contrato: o que foi cadastrado, ou a vigência lida do contrato da Clicksign
+export const terminoDe = (c) => (c && (c.fim_contrato || c.vigencia_ate)) || null;
+export function diasAte(dataIso) {
+  if (!dataIso) return null;
+  const h = hojeBR(), a = Date.parse(String(dataIso).slice(0, 10) + 'T12:00:00Z'), b = Date.parse(h + 'T12:00:00Z');
+  return Math.round((a - b) / 86400000);
+}
 const exigeSql = async () => { if (!(await sqlPronto())) throw Object.assign(new Error('sql'), { semSql: true }); };
 
 // ---- Asaas com cache curto (o Início abre várias vezes por dia; o Asaas não precisa ser lido a cada toque)
@@ -127,13 +142,15 @@ export async function clientesOS(u) {
     lista: cli.map((c) => {
       const s = sit ? sit[c.id] : null;
       return {
-        id: c.id, nome: c.nome, contato: c.nome_contato || '', status: c.status, plano: planoNome(c), plano_codigo: c.plano || null, plano_a_confirmar: c.plano_status === 'a_confirmar' || (!c.plano && !!c.contrato_assinado_em), rascunho: c.rascunho === true, vencimento_dia: c.vencimento_dia,
+        id: c.id, nome: c.nome, contato: c.nome_contato || '', status: c.status, plano: planoNome(c), plano_codigo: c.plano || null, plano_a_confirmar: c.plano_status === 'a_confirmar' || (!c.plano && !!c.contrato_assinado_em), rascunho: ehRascunho(c), vencimento_dia: c.vencimento_dia,
         numeros: ct.filter((x) => x.cliente_id === c.id && x.ativo).length,
         responsavel_ok: ct.some((x) => x.cliente_id === c.id && x.ativo && x.perfil === 'responsavel' && x.verificado_em),
         onboarding: c.onboarding_senha_id ? ((senhas.find((x) => x.id === c.onboarding_senha_id) || {}).nicho || 'senha') : '',
         financeiro: c.status === 'pausado' ? 'pausado' : s ? s.st : (c.asaas_customer_id ? 'desconhecido' : 'sem_asaas'),
         dias_atraso: s && s.st === 'atrasado' ? s.dias : 0,
         drive: !!c.drive_url, manual: !!c.manual_gravacao_url,
+        nicho: c.nicho || null, inicio: c.inicio_contrato || null, termino: terminoDe(c), dias_termino: diasAte(terminoDe(c)),
+        valor: u === 'isaque' && c.valor_mensal != null ? brl(Number(c.valor_mensal)) : null,   // a Ju não vê valores
       };
     }),
   };
@@ -157,7 +174,8 @@ export async function ficha(u, id) {
   if (await sqlPronto()) { notas = (await get('wa_notas', { cliente_id: id }, 'criado_em desc', 100)) || []; notas.forEach((n) => linha.push({ tipo: 'nota', em: n.criado_em, texto: n.texto, autor: n.autor })); }
   const out = {
     ok: true,
-    cliente: { id: c.id, nome: c.nome, contato: c.nome_contato, status: c.status, plano: planoNome(c), plano_codigo: c.plano || null, plano_status: c.plano_status || null, plano_alterado_por: c.plano_alterado_por || null, plano_alterado_em: c.plano_alterado_em || null, rascunho: c.rascunho === true, excecoes: c.excecoes || null, excecoes_marcadores: Array.isArray(c.excecoes_marcadores) ? c.excecoes_marcadores : [], contrato_assinado_em: c.contrato_assinado_em || null, vigencia_ate: c.vigencia_ate || null, tem_contrato: !!c.clicksign_id, vencimento_dia: c.vencimento_dia, drive_url: c.drive_url, manual_gravacao_url: c.manual_gravacao_url, onboarding_url: c.onboarding_url, tem_senha: !!c.onboarding_senha_id, observacoes: c.observacoes, criado_em: c.created_at },
+    cliente: { id: c.id, nome: c.nome, contato: c.nome_contato, status: c.status, plano: planoNome(c), plano_codigo: c.plano || null, plano_status: c.plano_status || null, plano_alterado_por: c.plano_alterado_por || null, plano_alterado_em: c.plano_alterado_em || null, rascunho: ehRascunho(c), excecoes: c.excecoes || null, excecoes_marcadores: Array.isArray(c.excecoes_marcadores) ? c.excecoes_marcadores : [], contrato_assinado_em: c.contrato_assinado_em || null, vigencia_ate: c.vigencia_ate || null, tem_contrato: !!c.clicksign_id, vencimento_dia: c.vencimento_dia, drive_url: c.drive_url, manual_gravacao_url: c.manual_gravacao_url, onboarding_url: c.onboarding_url, tem_senha: !!c.onboarding_senha_id, observacoes: c.observacoes, criado_em: c.created_at,
+      nicho: c.nicho || null, inicio_contrato: c.inicio_contrato || null, termino: terminoDe(c), dias_termino: diasAte(terminoDe(c)), nome_fantasia: c.nome_fantasia || null, razao_social: c.razao_social || null, endereco: c.endereco || null, instagram: c.instagram || null, nome_responsavel: c.nome_responsavel || null, clicksign_url: c.clicksign_url || null, proposta_id: c.proposta_id || null },
     contatos: ct.map((x) => ({ id: x.id, nome: x.nome, telefone: x.telefone, perfil: x.perfil, verificado: !!x.verificado_em, ativo: x.ativo })),
     conversas: convs.map((v) => ({ id: v.id, telefone: v.telefone, modo: v.modo, ultima: v.ultima_msg_em, nao_lidas: v.nao_lidas })),
     notas, sql: await sqlPronto(),
@@ -166,6 +184,8 @@ export async function ficha(u, id) {
   };
   if (u === 'isaque') {
     out.cliente.cnpj = c.cnpj; out.cliente.email_responsavel = c.email_responsavel; out.cliente.asaas_customer_id = c.asaas_customer_id;
+    out.cliente.email_financeiro = c.email_financeiro || null; out.cliente.telefone_responsavel = c.telefone_responsavel || null;
+    out.ficha_sql = await fichaPronta();
     out.cliente.valor_mensal = c.valor_mensal != null ? brl(Number(c.valor_mensal)) : null; out.cliente.contrato_info = c.contrato_info || null;
     if (c.asaas_customer_id && asaasConfigurado()) {
       const [ab, pg] = await Promise.all([abertosDoCliente(c.asaas_customer_id), ultimosPagos(c.asaas_customer_id, 6)]);

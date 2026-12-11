@@ -209,12 +209,15 @@
       serve: 'Lista os clientes com contrato e abre a ficha de cada um: situação financeira, conversas, proposta, onboarding, arquivos e anotações.',
       blocos: [
         {t: 'Ver a lista', passos: [
-          'Abra **Clientes**. A tabela mostra empresa, plano, vencimento, situação financeira, números no WhatsApp e onboarding.',
+          'Abra **Clientes**. A tabela mostra **Nome**, **Plano**, **Valor** (só o Isaque vê), **Vencimento**, **Término** e **Status** (com a situação no Asaas embaixo).',
+          'Quando faltam 60 dias ou menos para o término, aparece o selo **Vence em X d** (vermelho **Venceu** se já passou).',
           'O selo **Plano a confirmar** aparece quando o plano não está definido; **Rascunho** marca o cliente criado sozinho pelo contrato da Clicksign e ainda não conferido.',
-          'Filtros: **Todos**, **Em dia**, **Atrasados**, **Pausados**, **Sem responsável verificado** e **Encerrados**. Ou busque pelo nome.',
+          'Filtros por status: **Todos** (menos os encerrados), **Onboarding**, **Ativos**, **Pausados**, **Rascunho**, **Encerrados** e **Atrasados**. Em **Ordenar**, escolha **Término (mais próximo)** para ver primeiro quem vence antes. Ou busque pelo nome.',
           'Toque na linha para abrir a ficha.']},
         {t: 'Usar a ficha', passos: [
           'Ações rápidas: **WhatsApp** (abre a conversa ou o WhatsApp do responsável), **E-mail**, **Copiar senha do onboarding** (copia o link do formulário e a senha), **Drive** e **Manual**.',
+          'No topo da **Visão geral** fica o cartão do cliente: plano, valor (só o Isaque vê), dia de vencimento, início, término (com o aviso "Vence em X dias"), status, nicho e situação no Asaas; embaixo, os **Dados cadastrais** (razão social, nome fantasia, CNPJ, endereço, Instagram, responsável, e-mail financeiro) e o botão **Contrato na Clicksign**.',
+          I('Para preencher esses dados: **Editar cadastro** › **Nicho**, **Valor mensal (R$)**, **Início do contrato**, **Término do contrato**, **Razão social**, **Nome fantasia**, **Endereço**, **Instagram**, **Nome do responsável**, **WhatsApp do responsável**, **E-mail financeiro** e **Link do contrato (Clicksign)**. Em **Situação** há também **onboarding** e **rascunho**.'),
           'Abas: **Visão geral** (dados, plano e contrato, números e linha do tempo), **Conversas**, **Financeiro**, **Proposta/Contrato**, **Onboarding**, **Arquivos** e **Anotações**.',
           'Em **Anotações**, escreva e toque em **Salvar anotação**. Fica com o seu nome e a data. Só a equipe vê.']},
         {t: 'Plano e contrato (Clicksign)', passos: [

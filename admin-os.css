@@ -337,3 +337,16 @@ button.os-pend-m:hover b{text-decoration:underline;}
 .btn-out.dn{border-color:var(--err);color:var(--err);}
 @media (max-width:600px){.os-kb-li{flex-wrap:wrap;}.os-kb-bd{max-width:100%;justify-content:flex-start;}}
 .os-drive-em{font-family:ui-monospace,Menlo,monospace;font-size:13px;overflow-wrap:anywhere;margin:6px 0 10px;}
+/* ficha do cliente: cartão único */
+.os-cc{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:0 0 var(--s4);}
+.os-cc-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px 16px;}
+.os-cc-i{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.os-cc-i .k{font-size:12px;color:var(--tx2);}
+.os-cc-i b{font-size:15px;overflow-wrap:anywhere;}
+.os-cc-i .os-b{align-self:flex-start;margin-top:4px;}
+.os-cc-cad{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;}
+.os-cc-cad h3,.os-cc-pend h3{font-size:13px;margin:0 0 6px;color:var(--tx2);font-weight:700;}
+.os-cc-pend:empty{display:none;}
+.os-cc-pend{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;}
+.os-ord{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:13px;color:var(--tx2);}
+.os-ord .inp{min-height:36px;padding:4px 8px;width:auto;}

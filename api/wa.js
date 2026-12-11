@@ -106,7 +106,24 @@ function validarConfig(chave, v) {
   }
 }
 const CAMPOS_CLIENTE = ['plano', 'nome', 'nome_contato', 'cnpj', 'email_responsavel', 'asaas_customer_id', 'vencimento_dia', 'clausula_atraso', 'pausa_automatica', 'status', 'manual_gravacao_url', 'drive_url', 'onboarding_url', 'onboarding_senha_id', 'observacoes'];
-function validarCliente(c) {
+const NICHOS_CLI = ['arquiteto', 'loja', 'construtora', 'planejados', 'automacao', 'revestimento', 'materiais', 'outro'];
+const dataOk = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !isNaN(Date.parse(v + 'T12:00:00Z'));
+// campos da ficha completa: só entram depois do SQL db/2026-12-11_ficha_cliente.sql (fichaNova = true)
+function validarFicha(c, o) {
+  o.nicho = NICHOS_CLI.includes(c.nicho) ? c.nicho : null;
+  for (const k of ['inicio_contrato', 'fim_contrato']) { const v = String(c[k] || '').trim(); if (v && !dataOk(v)) return 'data inválida (' + k.replace('_contrato', '') + ')'; o[k] = v || null; }
+  if (o.inicio_contrato && o.fim_contrato && o.fim_contrato < o.inicio_contrato) return 'o término não pode ser antes do início';
+  o.nome_fantasia = txt(c.nome_fantasia, 160) || null; o.razao_social = txt(c.razao_social, 200) || null; o.endereco = txt(c.endereco, 300) || null;
+  o.instagram = (txt(c.instagram, 80) || '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '@').replace(/\/$/, '') || null;
+  o.email_financeiro = txt(c.email_financeiro, 200).toLowerCase() || null; if (o.email_financeiro && !emailValido(o.email_financeiro)) return 'e-mail financeiro inválido';
+  o.nome_responsavel = txt(c.nome_responsavel, 120) || null;
+  const tel = String(c.telefone_responsavel || '').replace(/\D/g, ''); o.telefone_responsavel = tel ? (tel.length <= 11 ? '55' + tel : tel) : null;
+  if (o.telefone_responsavel && !/^[0-9]{12,13}$/.test(o.telefone_responsavel)) return 'WhatsApp do responsável inválido';
+  o.clicksign_url = txt(c.clicksign_url, 500) || null; if (o.clicksign_url && !/^https:\/\//.test(o.clicksign_url)) return 'link da Clicksign: use um link https';
+  if (c.valor_mensal !== undefined) { const v = c.valor_mensal === '' || c.valor_mensal == null ? null : Number(String(c.valor_mensal).replace(/\./g, '').replace(',', '.')); if (v != null && (!isFinite(v) || v < 0 || v > 1000000)) return 'valor mensal inválido'; o.valor_mensal = v; }
+  return null;
+}
+function validarCliente(c, fichaNova) {
   const o = {};
   o.nome = txt(c.nome, 120); if (!o.nome) return { erro: 'nome obrigatório' };
   o.nome_contato = txt(c.nome_contato, 80) || null;
@@ -116,10 +133,11 @@ function validarCliente(c) {
   o.vencimento_dia = c.vencimento_dia == null || c.vencimento_dia === '' ? null : Number(c.vencimento_dia); if (o.vencimento_dia != null && ![10, 20].includes(o.vencimento_dia)) return { erro: 'vencimento: dia 10 ou 20' };
   o.clausula_atraso = txt(c.clausula_atraso, 12) || null; if (o.clausula_atraso && !/^[0-9]{1,2}(\.[0-9]{1,2})?[a-z]?$/i.test(o.clausula_atraso)) return { erro: 'cláusula: ex. 5.4' };
   o.pausa_automatica = c.pausa_automatica !== false;
-  o.status = ['ativo', 'pausado', 'encerrado'].includes(c.status) ? c.status : 'ativo';
+  o.status = (fichaNova ? ['onboarding', 'ativo', 'pausado', 'encerrado', 'rascunho'] : ['ativo', 'pausado', 'encerrado']).includes(c.status) ? c.status : 'ativo';
   for (const k of ['manual_gravacao_url', 'drive_url', 'onboarding_url']) { o[k] = txt(c[k], 500) || null; if (!urlOk(o[k])) return { erro: k + ': use um link https' }; }
   o.onboarding_senha_id = UUID.test(String(c.onboarding_senha_id || '')) ? c.onboarding_senha_id : null;
   o.observacoes = txt(c.observacoes, 1000) || null;
+  if (fichaNova) { const e = validarFicha(c, o); if (e) return { erro: e }; }
   // o plano NÃO passa por aqui: só por "plano_definir" (registra quem alterou) ou pelo contrato da Clicksign
   return { dados: o };
 }
@@ -274,10 +292,12 @@ async function admin(req, res, b) {
       case 'clientes': {
         const L = await get('wa_clientes', {}, 'nome asc', 1000);
         const ct = await get('wa_contatos', {}, 'created_at asc', 1000);
-        return res.json({ ok: true, lista: L || [], contatos: (ct || []).map((c) => ({ ...c, bloqueado: !!(c.bloqueado_ate && Date.parse(c.bloqueado_ate) > Date.now()) })) });
+        return res.json({ ok: true, ficha_sql: await OS.fichaPronta(), lista: L || [], contatos: (ct || []).map((c) => ({ ...c, bloqueado: !!(c.bloqueado_ate && Date.parse(c.bloqueado_ate) > Date.now()) })) });
       }
       case 'cliente_salvar': {
-        const v = validarCliente(b.cliente || {}); if (v.erro) return res.json({ ok: false, erro: v.erro });
+        const fichaNova = await OS.fichaPronta();
+        const v = validarCliente(b.cliente || {}, fichaNova); if (v.erro) return res.json({ ok: false, erro: v.erro });
+        const aviso = !fichaNova && ['nicho', 'inicio_contrato', 'fim_contrato', 'razao_social', 'nome_fantasia', 'endereco', 'instagram', 'email_financeiro', 'nome_responsavel', 'telefone_responsavel', 'clicksign_url', 'valor_mensal'].some((k) => b.cliente && b.cliente[k]) ? 'Os dados novos da ficha (nicho, datas, dados cadastrais) só ficam salvos depois do SQL db/2026-12-11_ficha_cliente.sql.' : null;
         const id = b.cliente && b.cliente.id;
         if (id) {
           if (!UUID.test(id)) return res.json({ ok: false, erro: 'id' });
@@ -288,10 +308,10 @@ async function admin(req, res, b) {
           // cadastrou/trocou a pasta do Drive: o material que estava esperando sobe agora (o resto, na rotina diária)
           let drive = null;
           if (r && DR.pastaId(r.drive_url) && (!antes || DR.pastaId(antes.drive_url) !== DR.pastaId(r.drive_url))) { try { drive = await DR.processarFila({ clienteId: id, prazo: Date.now() + 35000 }); } catch (e) { /* sem o SQL da fase B */ } }
-          return res.json({ ok: true, cliente: r, drive });
+          return res.json({ ok: true, cliente: r, drive, aviso });
         }
         if (await um('wa_clientes', { cnpj: v.dados.cnpj })) return res.json({ ok: false, erro: 'já existe um cliente com este CNPJ' });
-        return res.json({ ok: true, cliente: await ins('wa_clientes', v.dados) });
+        return res.json({ ok: true, cliente: await ins('wa_clientes', v.dados), aviso });
       }
       case 'contato_salvar': {
         const c = b.contato || {};
