@@ -231,8 +231,10 @@ async function admin(req, res, b) {
         const L = (Array.isArray(b.perguntas) ? b.perguntas : []).slice(0, 5).map((x) => txt(x, 500)).filter(Boolean);
         if (!L.length) return res.json({ ok: false, erro: 'escreva uma pergunta' });
         const perfil = ['visitante', 'equipe', 'responsavel'].includes(b.perfil) ? b.perfil : 'responsavel', plano = ['v1', 'p1', 'p2', 'p3'].includes(b.plano) ? b.plano : null;
+        const data = typeof b.data === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(b.data) ? b.data + (/[zZ]|[+-]\d{2}:?\d{2}$/.test(b.data) ? '' : '-03:00') : null;   // "simular data" (hora de Brasília)
+        const cliente = UUID.test(String(b.cliente_id || '')) ? b.cliente_id : null;   // "cliente": ficha real, só leitura
         const out = [];
-        for (const pq of L) { try { out.push({ pergunta: pq, ...(await simularBot(pq, { perfil, plano })) }); } catch (e) { out.push({ pergunta: pq, resposta: '', origem: 'erro', detalhe: String(e && e.message || e).slice(0, 120) }); } }
+        for (const pq of L) { try { out.push({ pergunta: pq, ...(await simularBot(pq, { perfil, plano, data, cliente })) }); } catch (e) { out.push({ pergunta: pq, resposta: '', origem: 'erro', detalhe: String(e && e.message || e).slice(0, 120) }); } }
         return res.json({ ok: true, ia: iaLigada(), lista: out });
       }
       // ----- follow-up: arquivo automático (mais de 60 dias sem ação) e "Restaurar" (parte 4)

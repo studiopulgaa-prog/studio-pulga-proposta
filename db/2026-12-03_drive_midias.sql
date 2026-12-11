@@ -51,7 +51,7 @@ revoke all on public.wa_drive_dias from anon, authenticated;
 -- ===== novos tipos de alerta: pasta do Drive não cadastrada / não consegui salvar no Drive
 alter table public.wa_alertas drop constraint if exists wa_alertas_tipo_check;
 alter table public.wa_alertas add constraint wa_alertas_tipo_check check (tipo in ('handoff', 'bloqueio', 'ia_falhou', 'limite_ia', 'pausa', 'd10', 'd60', 'novo_numero', 'asaas_vinculo', 'erro_envio',
-  'plano_a_confirmar', 'contrato', 'fora_do_plano', 'duvida_plano', 'urgencia', 'drive_pasta', 'drive_falhou', 'autorizacao', 'audio'));
+  'plano_a_confirmar', 'contrato', 'fora_do_plano', 'duvida_plano', 'urgencia', 'drive_pasta', 'drive_falhou', 'autorizacao', 'audio', 'lead'));
 
 -- ===== acesso pelas funções wa_*
 create or replace function public._wa_tabela_ok(t text) returns boolean language sql immutable as $$

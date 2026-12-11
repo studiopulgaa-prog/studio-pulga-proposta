@@ -31,16 +31,35 @@ export const kbParaIA = (L) => L.map((r) => ({ tema: r.tema, resposta: r.respost
 
 const PARADAS = new Set(['qual', 'quais', 'como', 'voces', 'voce', 'para', 'pra', 'que', 'tem', 'uma', 'umas', 'uns', 'por', 'com', 'sem', 'mais', 'isso', 'esse', 'essa', 'este', 'esta', 'aqui', 'ola', 'bom', 'boa', 'dia', 'tarde', 'noite', 'tudo', 'bem', 'obrigado', 'obrigada', 'ainda', 'quando', 'onde', 'porque', 'sobre', 'pode', 'posso', 'consigo', 'gostaria', 'queria', 'preciso', 'fazer', 'faz', 'fazem', 'tambem', 'muito', 'meu', 'minha', 'nosso', 'nossa', 'vai', 'vou', 'sim', 'nao']);
 // busca por palavra-chave (sem IA): pontua palavras-chave, tema e pergunta de exemplo
-export function buscarKb(L, pergunta) {
-  const q = norm(pergunta); if (!q) return [];
-  const pal = q.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !PARADAS.has(w));
-  return L.map((r) => {
+// palavras genéricas não decidem o tema sozinhas ("trocar", "plano", "vídeo"...): valem só 1 ponto
+const GENERICAS = new Set(['trocar', 'mudar', 'plano', 'video', 'enviar', 'mandar', 'material', 'equipe', 'foto', 'arquivo', 'pronto', 'entrega', 'posso pedir', 'acesso', 'notificacao', 'local', 'cidade', 'outro dia', 'demora', 'atendimento', 'responde', 'card', 'cartao', 'documento', 'qualidade', 'grade', 'limpar', 'som', 'sol', 'janela', 'escuro', 'alterar', 'gravar', 'pausa']);
+// singular simples (revisões → revisao, vídeos → video) para comparar palavra com palavra
+const sing = (w) => w.replace(/oes$/, 'ao').replace(/aes$/, 'ao').replace(/(?<=[a-z]{3})s$/, '');
+const termos = (t) => norm(t).split(/[^a-z0-9]+/).filter(Boolean).map(sing);
+// palavra-chave "kk" (uma ou mais palavras) aparece como palavra na pergunta (não vale pedaço: "upgrade" não contém "grade")
+function contem(qT, kk) {
+  const k = termos(kk); if (!k.length) return false;
+  // palavra longa aceita outra terminação (aprovar → aprovo, gravação → gravacoes)
+  const igual = (q, w) => q === w || (w.length >= 6 && q.length >= w.length - 2 && q.startsWith(w.slice(0, -2)));
+  for (let i = 0; i + k.length <= qT.length; i++) if (k.every((w, j) => igual(qT[i + j], w))) return true;
+  return false;
+}
+// tema da base para a pergunta: só devolve quando bate bem (pontuação ≥ 3); senão nenhum
+export function buscarKb(L, pergunta, comNota = false) {
+  const qT = termos(pergunta); if (!qT.length) return [];
+  const pal = qT.filter((w) => w.length >= 3 && !PARADAS.has(w) && !GENERICAS.has(w));
+  const out = L.map((r) => {
     let s = 0;
-    for (const k of (Array.isArray(r.palavras) ? r.palavras : [])) { const kk = norm(k); if (kk && q.includes(kk)) s += kk.includes(' ') ? 4 : 3; }
-    const alvo = norm(r.tema + ' ' + (r.pergunta_exemplo || ''));
+    for (const k of (Array.isArray(r.palavras) ? r.palavras : [])) {
+      const kk = norm(k); if (!kk || !contem(qT, kk)) continue;
+      s += GENERICAS.has(termos(kk).join(' ')) ? 1 : kk.includes(' ') ? 4 : 3;
+    }
+    const alvo = termos(r.tema + ' ' + (r.pergunta_exemplo || ''));
     for (const w of pal) if (alvo.includes(w)) s += 1;
     return { r, s };
-  }).filter((x) => x.s >= 2).sort((a, b) => b.s - a.s).map((x) => x.r);
+  // tema sem palavras-chave cadastradas só tem o título/exemplo para bater: aí 2 palavras do título bastam
+  }).filter((x) => x.s >= 3 || (x.s >= 2 && !(Array.isArray(x.r.palavras) && x.r.palavras.length))).sort((a, b) => b.s - a.s);
+  return comNota ? out : out.map((x) => x.r);
 }
 
 // ---- edição (Ajustes > Base de respostas)

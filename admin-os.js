@@ -999,6 +999,11 @@ window.spDoc = window.spDoc || (function () {
     var sel = function (rot, op, val) { var l = E('label', 'os-eq-l'); l.appendChild(E('span', null, rot)); var i = E('select', 'inp'); op.forEach(function (o) { var e = E('option', null, o[1]); e.value = o[0]; i.appendChild(e); }); i.value = val; l.appendChild(i); g.appendChild(l); return i; };
     var sp = sel('Perfil', [['responsavel', 'Responsável'], ['equipe', 'Equipe do cliente'], ['visitante', 'Visitante']], 'responsavel');
     var spl = sel('Plano', [['v1', 'Plano V1'], ['p1', 'Plano 01'], ['p2', 'Plano 02'], ['p3', 'Plano 03'], ['', 'A confirmar']], 'p2');
+    // cliente real (só leitura; usa plano, exceções e dados da ficha) e data simulada (recesso, feriado, fora do horário)
+    var scl = sel('Cliente', [['', 'Cliente de teste (usa o Plano acima)']], '');
+    wa('clientes').then(function (r) { if (!r || !r.ok) return; (r.lista || []).slice().sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome)); }).forEach(function (k) { var o = E('option', null, k.nome); o.value = k.id; scl.appendChild(o); }); });
+    var ld = E('label', 'os-eq-l'); ld.appendChild(E('span', null, 'Simular data')); var sdt = E('input', 'inp'); sdt.type = 'datetime-local'; ld.appendChild(sdt); g.appendChild(ld);
+    var atualizaPl = function () { spl.disabled = !!scl.value; }; scl.addEventListener('change', atualizaPl);
     var lq = E('label', 'os-eq-l'); lq.appendChild(E('span', null, 'Pergunta livre')); var iq = E('input', 'inp'); iq.maxLength = 500; iq.placeholder = 'Ex.: posso gravar no sábado?'; lq.appendChild(iq); c.appendChild(lq);
     var ac = E('div', 'os-nc-ac'); c.appendChild(ac);
     var st = E('p', 'card-sub'); st.setAttribute('aria-live', 'polite');
@@ -1008,7 +1013,7 @@ window.spDoc = window.spDoc || (function () {
       var prox = function () {
         if (i >= L.length) { bt.disabled = false; st.textContent = 'Pronto: ' + TB.res.length + (TB.res.length === 1 ? ' resposta' : ' respostas') + ' (simulação).'; return; }
         var lote = L.slice(i, i + 3); i += lote.length; st.textContent = 'Testando ' + Math.min(i, L.length) + ' de ' + L.length + '…';
-        wa('bot_testar', {perguntas: lote, perfil: sp.value, plano: spl.value}).then(function (r) {
+        wa('bot_testar', {perguntas: lote, perfil: sp.value, plano: spl.value, cliente_id: scl.value || null, data: sdt.value || null}).then(function (r) {
           if (!r.ok) { bt.disabled = false; st.textContent = r.erro || 'erro'; return; }
           TB.res = TB.res.concat(r.lista); desenha(); prox();
         });
@@ -1020,7 +1025,7 @@ window.spDoc = window.spDoc || (function () {
     var b3 = B('os-btn', 'Exportar', function () {
       if (!TB.res.length) return msg('Rode o teste primeiro.', true);
       var esc = function (x) { return '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"'; };
-      var csv = '﻿pergunta;resposta;origem;detalhe;perfil;plano\n' + TB.res.map(function (x) { return [x.pergunta, x.resposta, x.origem, x.detalhe, sp.value, spl.value || 'a confirmar'].map(esc).join(';'); }).join('\n');
+      var csv = '﻿pergunta;resposta;origem;detalhe;perfil;plano;cliente;data simulada\n' + TB.res.map(function (x) { return [x.pergunta, x.resposta, x.origem, x.detalhe, sp.value, scl.value ? 'da ficha' : (spl.value || 'a confirmar'), scl.value ? scl.options[scl.selectedIndex].textContent : 'cliente de teste', sdt.value || 'agora'].map(esc).join(';'); }).join('\n');
       var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'})); a.download = 'teste-do-bot.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
     }); ac.appendChild(b3);
     c.appendChild(st); c.appendChild(tab);

@@ -1,6 +1,7 @@
 // api/_atendimento.js — fluxo de cada mensagem recebida no WhatsApp (identificação, menu, IA, handoff). Não é uma rota.
 // Regra de ouro: financeiro e dados do contrato só para número VERIFICADO com perfil "responsavel". Isso é checado aqui, no código.
 import crypto from 'crypto';
+import { AsyncLocalStorage } from 'async_hooks';
 import { get, um, ins, upd, contar, agoraIso, primeiraVez, config, alerta, mascTel, mascEmail } from './_wadb.js';
 import { rpc } from './_email.js';
 import { texto, lista, template, imagem, marcarLida, normTel, variantesTel } from './_wa.js';
@@ -36,8 +37,12 @@ export const docValido = (c) => cpfValido(c) || cnpjValido(c);
 const hashCodigo = (codigo, tel) => crypto.createHmac('sha256', process.env.EMAIL_SECRET || '').update(`${tel}:${codigo}`).digest('hex');
 const primeiro = (n) => { const p = String(n || '').trim().split(/\s+/)[0] || ''; return p ? p.charAt(0).toLowerCase() + p.slice(1) : ''; };
 const preenche = (t, v) => String(t || '').replace(/\{(\w+)\}/g, (_, k) => (v[k] != null ? v[k] : ''));
-const diaBR = (ms = Date.now()) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-function partesBR(ms = Date.now()) {
+// relógio: no "Testar o bot" dá para simular uma data só dentro daquela simulação (AsyncLocalStorage);
+// mensagens reais que chegarem ao mesmo tempo usam sempre a hora de agora
+const RELOGIO = new AsyncLocalStorage();
+const agoraMs = () => { const st = RELOGIO.getStore(); return st && st.ms != null ? st.ms : Date.now(); };
+const diaBR = (ms = agoraMs()) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+function partesBR(ms = agoraMs()) {
   const o = {}; new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', hour12: false }).formatToParts(new Date(ms)).forEach((p) => { o[p.type] = p.value; });
   return { dia: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(o.weekday), hora: Number(o.hour) % 24 };
 }
@@ -46,7 +51,7 @@ async function avisosAtivos() {
   const hoje = diaBR();
   return (Array.isArray(L) ? L : []).filter((a) => a && a.inicio <= hoje && hoje <= (a.fim || a.inicio));
 }
-export async function dentroHorario(ms = Date.now()) {
+export async function dentroHorario(ms = agoraMs()) {
   const h = await config('horario', HORARIO_PADRAO);
   const { dia, hora } = partesBR(ms);
   if ((await avisosAtivos()).some((a) => a.fechado !== false)) return false;
@@ -54,7 +59,7 @@ export async function dentroHorario(ms = Date.now()) {
 }
 // quando o atendimento volta: próximo dia de atendimento que não esteja num aviso "fechado" (feriado/recesso)
 const NOME_DIA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
-export async function proximaAbertura(ms = Date.now()) {
+export async function proximaAbertura(ms = agoraMs()) {
   const h = await config('horario', HORARIO_PADRAO);
   const dias = (h && h.dias) || HORARIO_PADRAO.dias, ini = (h && h.inicio) ?? 9, fim = (h && h.fim) ?? 18;
   const L = await config('avisos', []);
@@ -71,6 +76,18 @@ export async function proximaAbertura(ms = Date.now()) {
   return { dia: null, texto: 'no próximo dia útil' };
 }
 const quandoVolta = async () => (await proximaAbertura()).texto;
+// recesso/feriado fechado agora: { aviso, volta: 'dd/mm' do primeiro dia de atendimento depois dele }
+export async function recessoAtivo() {
+  const av = (await avisosAtivos()).find((a) => a.fechado !== false);
+  if (!av) return null;
+  const pa = await proximaAbertura();
+  return { aviso: av, volta: pa.dia ? pa.dia.slice(8, 10) + '/' + pa.dia.slice(5, 7) : 'no próximo dia útil' };
+}
+// texto de "vou chamar a equipe" conforme o momento (horário, fora do horário, recesso)
+async function textoHandoff() {
+  const rc = await recessoAtivo(); if (rc) return txt('handoff_recesso', { volta: rc.volta });
+  return (await dentroHorario()) ? txt('handoff') : txt('handoff_fora', { quando: await quandoVolta() });
+}
 export async function horarioTexto() {
   const h = (await config('horario', HORARIO_PADRAO)) || HORARIO_PADRAO, d = (h.dias || HORARIO_PADRAO.dias).slice().sort();
   const dias = d.length >= 7 ? 'todos os dias' : d.join() === '1,2,3,4,5' ? 'segunda a sexta' : d.join() === '1,2,3,4,5,6' ? 'segunda a sábado' : d.map((x) => NOME_DIA[x]).join(', ');
@@ -119,8 +136,7 @@ export async function avisarEquipe(resumo, nomeCliente) {
 export async function handoff(conv, { motivo, cliente, silencioso = false } = {}) {
   await upd('wa_conversas', { id: conv.id }, { modo: 'humano', humano_desde: agoraIso(), humano_ate: new Date(Date.now() + 24 * H).toISOString(), updated_at: agoraIso() });
   if (!silencioso) {
-    const dentro = await dentroHorario();
-    await diz(conv, dentro ? await txt('handoff') : await txt('handoff_fora', { quando: await quandoVolta() }), 'sistema');
+    await diz(conv, await textoHandoff(), 'sistema');
   }
   const resumo = motivo || 'cliente pediu para falar com a equipe';
   await alerta('handoff', { cliente_id: cliente ? cliente.id : null, conversa_id: conv.id, resumo });
@@ -375,6 +391,71 @@ async function respostaLote(conv, cli, t, estado) {
   return diz(conv, await txt('material_anotado_falta', { faltam: listaFalta(falta) }));
 }
 
+// ---------- regras diretas do cliente (antes da IA; o simulador usa as mesmas) ----------
+// aviso de login estranho no instagram: alerta imediato, inclusive no recesso
+const LOGIN_SUSPEITO = /(login|acess|entr(ou|aram|ar)|invad|hack|senha|c[oó]digo).{0,40}(instagram|insta\b|conta)|(instagram|insta\b).{0,40}(login|invad|hack|suspeit|estranh|senha|c[oó]digo)/i;
+// troca do dia de vencimento: informa 10 ou 20 e passa para a equipe
+const VENC_TROCA = /((troc|mud|alter)\w*.{0,30}(dia|data).{0,25}(venciment|pagament|boleto))|((venciment|vence).{0,40}(outro dia|pra o dia|para o dia|dia \d|trocar|mudar|alterar))/i;
+// dicas de gravação: com tema claro, responde pela base e só depois oferece a equipe
+const DICAS_DIRETAS = ['estabilidade', 'luz_natural', 'audio_microfone', 'limpar_lente', 'camera_iphone', 'camera_android'];
+export async function regraDireta(t, { perfil, base }) {
+  if (!t) return null;
+  if (LOGIN_SUSPEITO.test(t)) return { tipo: 'login' };
+  if (perfil === 'responsavel' && VENC_TROCA.test(t)) return { tipo: 'vencimento' };
+  const top = buscarKb(base, t, true)[0];
+  if (top && DICAS_DIRETAS.includes(top.r.chave) && top.s >= 4) return { tipo: 'dica', item: top.r };
+  return null;
+}
+async function aplicarRegra(conv, cli, contato, t, rg) {
+  if (rg.tipo === 'login') {
+    const k = await kbPorChave('login_instagram');
+    await alerta('urgencia', { cliente_id: cli.id, conversa_id: conv.id, resumo: `URGENTE login no instagram (${cli.nome}): "${String(t).slice(0, 140)}"` });
+    await notificar({ titulo: 'URGENTE · login no Instagram · ' + String(cli.nome).slice(0, 30), corpo: previaSegura(t), url: '/atendimento.html#c=' + conv.id, tag: 'u' + conv.id });
+    if (k) await diz(conv, k.resposta);
+    return diz(conv, await txt('login_alerta'));
+  }
+  if (rg.tipo === 'vencimento') {
+    await diz(conv, await txt('vencimento_dias'));
+    return handoff(conv, { motivo: `quer trocar o dia de vencimento: "${t.slice(0, 100)}"`, cliente: cli });
+  }
+  await diz(conv, rg.item.resposta);
+  return diz(conv, await txt('dica_mais'));
+}
+
+// ---------- visitante: pergunta livre (o que o Studio faz) + pedido de contato (alerta "lead") ----------
+async function baseVisitante() {
+  const L = await kbAtiva(null);
+  return L.filter((r) => ['visitante_sobre', 'horario', 'feriados', 'recesso'].includes(r.chave));
+}
+export async function respostaVisitante(t, historicoConv = []) {
+  const base = await baseVisitante(), sobre = base.find((r) => r.chave === 'visitante_sobre');
+  if (iaLigada()) {
+    const r = await responderIA({ cliente: { perfil: 'visitante' }, plano: null, base: kbParaIA(base), excecoes: null, financeiro: null, dentro_horario: await dentroHorario(), agora: new Date(agoraMs()).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), avisos: (await avisosAtivos()).map((a) => a.texto), historico: historicoConv, mensagem_atual: t });
+    if (r.ok) return { mensagens: r.mensagens.map(limparSaida).filter(Boolean), origem: 'IA', acao: r.acao };
+  }
+  if (sobre) return { mensagens: [sobre.resposta], origem: 'base', acao: 'nenhuma' };
+  return null;
+}
+async function visitanteLivre(conv, estado, t) {
+  const umaHora = new Date(Date.now() - H).toISOString();
+  if ((await contar('wa_mensagens', { telefone: conv.telefone, origem: 'ia', 'created_at>=': umaHora })) >= MAX_IA_HORA) return menuVisitante(conv);
+  const r = await respostaVisitante(t, await historico(conv));
+  if (!r) return menuVisitante(conv);
+  for (const m of r.mensagens) await texto(conv.telefone, m, op(conv, r.origem === 'IA' ? 'ia' : 'menu'));
+  if (r.acao === 'handoff') return handoff(conv, { motivo: 'visitante: "' + t.slice(0, 100) + '"', cliente: null });
+  if (estado.lead_ok) return null;   // já deixou o contato: não pede de novo
+  await salvarEstado(conv, { ...estado, passo: 'lead', lead_pergunta: t.slice(0, 200) });
+  return diz(conv, await txt('lead_pedir'));
+}
+async function registrarLead(conv, estado, t) {
+  const quem = conv.nome_wa ? String(conv.nome_wa).slice(0, 40) : 'sem nome no WhatsApp';
+  await alerta('lead', { cliente_id: null, conversa_id: conv.id, resumo: `novo contato (${quem}, final ${conv.telefone.slice(-4)}): "${t.slice(0, 200)}"` + (estado.lead_pergunta ? ` · perguntou: "${estado.lead_pergunta}"` : '') });
+  await notificar({ titulo: 'Novo contato · ' + quem, corpo: previaSegura(t), url: '/atendimento.html#c=' + conv.id, tag: 'l' + conv.id });
+  await salvarEstado(conv, { ...estado, passo: null, lead_ok: true, lead_pergunta: null });
+  const rc = await recessoAtivo();
+  return diz(conv, rc ? await txt('lead_ok_recesso', { volta: rc.volta }) : await txt('lead_ok'));
+}
+
 // ---------- IA ----------
 async function historico(conv) {
   const L = await get('wa_mensagens', { conversa_id: conv.id }, 'created_at desc', 20);
@@ -413,9 +494,9 @@ async function usarIA(conv, cli, contato, textoCliente) {
     plano: await planoDoCliente(cli),
     // base oficial (só as ativas que valem para o plano dele) e exceções combinadas na ficha deste cliente
     // equipe do cliente: a base vai sem os temas que só o responsável trata (financeiro, cancelamento)
-    base: kbParaIA((await kbAtiva(cli.plano_status === 'a_confirmar' ? null : cli.plano)).filter((r) => !contato || contato.perfil === 'responsavel' || !['atraso_pagamento', 'cancelamento', 'segunda_via'].includes(r.chave))),
+    base: kbParaIA((await kbAtiva(cli.plano_status === 'a_confirmar' ? null : cli.plano)).filter((r) => !contato || contato.perfil === 'responsavel' || !['atraso_pagamento', 'cancelamento', 'segunda_via'].includes(r.chave)).filter((r) => r.chave !== 'visitante_sobre')),
     excecoes: excecoesDe(cli),
-    financeiro: fin, dentro_horario: await dentroHorario(), agora: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), avisos: (await avisosAtivos()).map((a) => a.texto),
+    financeiro: fin, dentro_horario: await dentroHorario(), agora: new Date(agoraMs()).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), avisos: (await avisosAtivos()).map((a) => a.texto),
     historico: await historico(conv),
     mensagem_atual: textoCliente,   // a conversa enviada à IA sempre termina com esta mensagem do cliente
   };
@@ -430,9 +511,11 @@ async function usarIA(conv, cli, contato, textoCliente) {
     case 'handoff': return handoff(conv, { motivo: r.motivo_handoff || 'a IA passou para a equipe', cliente: cli, silencioso: false });
     case 'orcamento': {   // pedido fora do plano: a IA já explicou que é à parte; o Isaque recebe o alerta para orçar
       await alerta('fora_do_plano', { cliente_id: cli.id, conversa_id: conv.id, resumo: `${cli.nome}: pediu algo fora do plano (${(r.motivo_handoff || 'ver conversa').slice(0, 160)}). orçar à parte` });
+      { const rc = await recessoAtivo(); if (rc) return diz(conv, await txt('recesso_volta', { volta: rc.volta })); }
       return null;
     }
     case 'confirmar_com_equipe': {   // a regra do plano não está confirmada: a equipe responde
+      { const rc = await recessoAtivo(); if (rc) await diz(conv, await txt('recesso_volta', { volta: rc.volta })); }
       await alerta('duvida_plano', { cliente_id: cli.id, conversa_id: conv.id, resumo: `${cli.nome}: dúvida sobre o plano que o bot não pôde responder (${(r.motivo_handoff || 'ver conversa').slice(0, 160)})` });
       return null;
     }
@@ -544,7 +627,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     if (pa.dia && estado.fora_aviso !== pa.dia) {
       estado.fora_aviso = pa.dia; await salvarEstado(conv, estado);
       const av = (await avisosAtivos()).find((a) => a.fechado !== false);
-      await diz(conv, av ? await txt('recesso_fora', { aviso: av.texto || 'recesso', quando: pa.texto }) : await txt('fora_horario', { quando: pa.texto, horario: await horarioTexto() }), 'sistema');
+      await diz(conv, av ? await txt('recesso_fora', { aviso: av.texto || 'recesso', quando: pa.texto, volta: pa.dia ? pa.dia.slice(8, 10) + '/' + pa.dia.slice(5, 7) : pa.texto }) : await txt('fora_horario', { quando: pa.texto, horario: await horarioTexto() }), 'sistema');
     }
   }
 
@@ -560,6 +643,9 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     if (e.audio) return diz(conv, await txt('audio'));
     if (e.midia && e.tipo !== 'sticker') { await diz(conv, await txt('midia_nao_verificado')); return menuVisitante(conv); }
     if (contato && contato.cliente_id && !contato.verificado_em) return pedirCnpj(conv, estado);
+    if (estado.passo === 'lead' && t && !e.id && !SAUDACAO_SO.test(t)) return registrarLead(conv, estado, t);
+    // pergunta livre (preço, serviço, nicho, "como funciona"): responde o que o Studio faz e pede o contato
+    if (t && !e.id && !SAUDACAO_SO.test(t) && t.replace(/[^a-z0-9]/gi, '').length >= 6) return visitanteLivre(conv, estado, t);
     return menuVisitante(conv);
   }
 
@@ -603,6 +689,11 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
   if (pedeHumano(t)) return handoff(conv, { motivo: 'pedido do cliente: "' + t.slice(0, 100) + '"', cliente: cli });
   if (t && !e.id && estado.lote && estado.lote.aguardando && estado.lote.ate > Date.now() && !/\?\s*$/.test(t) && !FINANCEIRO.test(t)) return respostaLote(conv, cli, t, estado);
   if (!t) return menuCliente(conv, nome);
+  {
+    const baseCli = (await kbAtiva(cli.plano_status === 'a_confirmar' ? null : cli.plano)).filter((r) => r.chave !== 'visitante_sobre');
+    const rg = await regraDireta(t, { perfil: contato.perfil, base: baseCli });
+    if (rg) return aplicarRegra(conv, cli, contato, t, rg);
+  }
   if (!iaLigada()) {
     // sem IA: pedido claro de pagamento do responsável vai direto para o Financeiro; o resto, menu
     if (contato.perfil === 'responsavel' && /(boleto|pix|2a via|segunda via|pagar|pagamento|fatura|nota fiscal|\bnf\b)/i.test(t)) return financeiro(conv, cli, contato);
@@ -625,39 +716,70 @@ export async function processarEco(eco) {
 }
 
 // ---------- Ajustes › Testar o bot: SIMULAÇÃO (nada é enviado nem gravado na conversa) ----------
-// perfil: visitante | equipe | responsavel. plano: v1/p1/p2/p3 (ou vazio = a confirmar). Devolve {resposta, origem, detalhe}.
-export async function simularBot(pergunta, { perfil = 'responsavel', plano = 'p2' } = {}) {
+// perfil: visitante | equipe | responsavel. plano: v1/p1/p2/p3 (ou vazio = a confirmar).
+// data: simula o relógio (recesso, feriado, fora do horário). cliente: usa a ficha real de um cliente (só leitura).
+// Devolve {resposta, origem, detalhe}.
+export async function simularBot(pergunta, { perfil = 'responsavel', plano = 'p2', data = null, cliente = null } = {}) {
+  const ms = data ? Date.parse(data) : NaN;
+  return RELOGIO.run({ ms: Number.isFinite(ms) ? ms : null }, () => simular(pergunta, { perfil, plano, cliente }));
+}
+async function simular(pergunta, { perfil, plano, cliente }) {
   const t = String(pergunta || '').trim().slice(0, 500);
   if (!t) return { resposta: '', origem: 'menu', detalhe: 'pergunta vazia' };
   const menuTxt = (L) => L.map((i) => '• ' + i.titulo).join('\n');
+  // fora do horário / recesso: o bot manda o aviso uma vez e continua
+  let aviso = '';
+  if (!(await dentroHorario())) {
+    if (/\burgente\b/i.test(t)) return { resposta: await txt('urgencia_ok'), origem: 'menu', detalhe: 'URGENTE fora do horário: alerta + push na hora' };
+    const pa = await proximaAbertura(), av = (await avisosAtivos()).find((a) => a.fechado !== false);
+    aviso = av ? await txt('recesso_fora', { aviso: av.texto || 'recesso', quando: pa.texto, volta: pa.dia ? pa.dia.slice(8, 10) + '/' + pa.dia.slice(5, 7) : pa.texto }) : await txt('fora_horario', { quando: pa.texto, horario: await horarioTexto() });
+  }
+  const junta = (x) => ({ ...x, resposta: (aviso ? aviso + '\n\n' : '') + x.resposta, detalhe: (aviso ? '(fora do horário/recesso: aviso antes) ' : '') + x.detalhe });
+  const handoffTxt = async (motivo) => junta({ resposta: await textoHandoff(), origem: 'menu', detalhe: 'passa para a equipe' + (motivo ? ': ' + motivo : '') });
   if (perfil === 'visitante') {
-    if (pedeHumano(t)) return { resposta: await txt('handoff'), origem: 'menu', detalhe: 'passa para a equipe' };
-    if (/\b(sou cliente|ja sou cliente|já sou cliente)\b/i.test(t)) return { resposta: await txt('pedir_cnpj'), origem: 'menu', detalhe: 'pede o CPF ou CNPJ' };
-    if (docValido(t)) return { resposta: (await txt('codigo_enviado', { email: '' })) + '\n\n' + (await txt('oferta_autorizar')), origem: 'menu', detalhe: 'CPF/CNPJ: código por e-mail (com e-mail mascarado se o CNPJ existir)' };
+    if (pedeHumano(t)) return handoffTxt();
+    if (/\b(sou cliente|ja sou cliente|já sou cliente)\b/i.test(t)) return junta({ resposta: await txt('pedir_cnpj'), origem: 'menu', detalhe: 'pede o CPF ou CNPJ' });
+    if (docValido(t)) return junta({ resposta: (await txt('codigo_enviado', { email: '' })) + '\n\n' + (await txt('oferta_autorizar')), origem: 'menu', detalhe: 'CPF/CNPJ: código por e-mail (com e-mail mascarado se existir)' });
+    if (!SAUDACAO_SO.test(t) && t.replace(/[^a-z0-9]/gi, '').length >= 6) {
+      const r = await respostaVisitante(t);
+      if (r) return junta({ resposta: r.mensagens.join('\n\n') + '\n\n' + (await txt('lead_pedir')), origem: r.origem, detalhe: (r.origem === 'base' ? 'tema: O que o Studio faz' : 'IA com o tema "visitante_sobre"') + ' · depois pede nome, empresa, cidade e @ (alerta "lead")' });
+    }
     const m = await config('textos_menu', MENU_PADRAO);
-    return { resposta: (m.saudacao_visitante || MENU_PADRAO.saudacao_visitante) + '\n' + menuTxt(MENU_VISITANTE), origem: 'menu', detalhe: 'visitante só vê o menu' };
+    return junta({ resposta: (m.saudacao_visitante || MENU_PADRAO.saudacao_visitante) + '\n' + menuTxt(MENU_VISITANTE), origem: 'menu', detalhe: 'saudação: menu do visitante' });
   }
   const contato = { perfil: perfil === 'equipe' ? 'equipe' : 'responsavel', nome: 'Teste' };
-  const cli = { id: null, nome: 'Cliente de teste', nome_contato: 'Teste', status: 'ativo', plano: ['v1', 'p1', 'p2', 'p3'].includes(plano) ? plano : null, plano_status: ['v1', 'p1', 'p2', 'p3'].includes(plano) ? 'confirmado' : 'a_confirmar', vencimento_dia: 10 };
-  if (SAUDACAO_SO.test(t) || /^menu$/i.test(t)) { const m = await config('textos_menu', MENU_PADRAO); return { resposta: (m.saudacao_cliente || MENU_PADRAO.saudacao_cliente).replace('{nome}', 'Teste') + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'saudação: mostra o menu' }; }
-  if (contato.perfil !== 'responsavel' && restritoEquipe(t) && !/falar com a equipe/i.test(t)) return { resposta: await txt('so_responsavel_equipe'), origem: 'menu', detalhe: 'regra: equipe não trata esse assunto' };
-  if (pedeHumano(t)) return { resposta: await txt('handoff'), origem: 'menu', detalhe: 'passa para a equipe' };
-  const base = (await kbAtiva(cli.plano_status === 'a_confirmar' ? null : cli.plano)).filter((r) => contato.perfil === 'responsavel' || !['atraso_pagamento', 'cancelamento', 'segunda_via'].includes(r.chave));
-  const achou = buscarKb(base, t)[0] || null;
+  let cli = null;
+  if (cliente) { cli = await um('wa_clientes', { id: cliente }); if (cli) contato.nome = cli.nome_contato || cli.nome_responsavel || 'Teste'; }
+  if (!cli) cli = { id: null, nome: 'Cliente de teste', nome_contato: 'Teste', status: 'ativo', plano: ['v1', 'p1', 'p2', 'p3'].includes(plano) ? plano : null, plano_status: ['v1', 'p1', 'p2', 'p3'].includes(plano) ? 'confirmado' : 'a_confirmar', vencimento_dia: 10 };
+  const ref = cli.id ? ' · cliente: ' + cli.nome : '';
+  if (SAUDACAO_SO.test(t) || /^menu$/i.test(t)) { const m = await config('textos_menu', MENU_PADRAO); return junta({ resposta: (m.saudacao_cliente || MENU_PADRAO.saudacao_cliente).replace('{nome}', primeiro(contato.nome)) + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'saudação: mostra o menu' + ref }); }
+  if (contato.perfil !== 'responsavel' && restritoEquipe(t) && !/falar com a equipe/i.test(t)) return junta({ resposta: await txt('so_responsavel_equipe'), origem: 'menu', detalhe: 'regra: equipe não trata esse assunto' + ref });
+  if (pedeHumano(t)) return handoffTxt();
+  const base = (await kbAtiva(cli.plano_status === 'a_confirmar' ? null : cli.plano)).filter((r) => r.chave !== 'visitante_sobre').filter((r) => contato.perfil === 'responsavel' || !['atraso_pagamento', 'cancelamento', 'segunda_via'].includes(r.chave));
+  const rg = await regraDireta(t, { perfil: contato.perfil, base });
+  if (rg && rg.tipo === 'login') { const k = await kbPorChave('login_instagram'); return junta({ resposta: (k ? k.resposta + '\n\n' : '') + (await txt('login_alerta')), origem: 'menu', detalhe: 'regra: login no Instagram → alerta URGENTE + push na hora (também no recesso)' + ref }); }
+  if (rg && rg.tipo === 'vencimento') { const h = await textoHandoff(); return junta({ resposta: (await txt('vencimento_dias')) + '\n\n' + h, origem: 'menu', detalhe: 'regra: troca de vencimento (10 ou 20) → passa para a equipe' + ref }); }
+  if (rg && rg.tipo === 'dica') return junta({ resposta: rg.item.resposta + '\n\n' + (await txt('dica_mais')), origem: 'base', detalhe: 'tema: ' + rg.item.tema + ' (dica direta, equipe só depois)' + ref });
+  const achados = buscarKb(base, t, true), achou = achados[0] ? achados[0].r : null;
   if (!iaLigada()) {
-    if (contato.perfil === 'responsavel' && /(boleto|pix|2a via|segunda via|pagar|pagamento|fatura|nota fiscal|\bnf\b)/i.test(t)) return { resposta: '(abre o Financeiro: boletos e pix em aberto do cliente)', origem: 'menu', detalhe: 'IA desligada: pedido de pagamento vai para o Financeiro' };
-    if (achou) return { resposta: achou.resposta, origem: 'base', detalhe: 'tema: ' + achou.tema };
-    return { resposta: (await txt('sem_ia')) + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'IA desligada e nada na base' };
+    if (contato.perfil === 'responsavel' && /(boleto|pix|2a via|segunda via|pagar|pagamento|fatura|nota fiscal|\bnf\b)/i.test(t)) return junta({ resposta: '(abre o Financeiro: boletos e pix em aberto do cliente)', origem: 'menu', detalhe: 'IA desligada: pedido de pagamento vai para o Financeiro' + ref });
+    if (achou) return junta({ resposta: achou.resposta, origem: 'base', detalhe: 'tema: ' + achou.tema + ref });
+    return junta({ resposta: (await txt('sem_ia')) + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'IA desligada e nenhum tema da base bate' + ref });
   }
   const ctx = {
-    cliente: { primeiro_nome: 'Teste', empresa: cli.nome, perfil: contato.perfil, status: cli.status, vencimento_dia: cli.vencimento_dia, tem_manual_gravacao: false, tem_drive: false, tem_onboarding: false },
-    plano: await planoDoCliente(cli), base: kbParaIA(base), excecoes: null,
+    cliente: { primeiro_nome: primeiro(contato.nome), empresa: cli.nome, perfil: contato.perfil, status: cli.status, vencimento_dia: cli.vencimento_dia, tem_manual_gravacao: !!cli.manual_gravacao_url, tem_drive: !!cli.drive_url, tem_onboarding: !!cli.onboarding_url },
+    plano: await planoDoCliente(cli), base: kbParaIA(base), excecoes: cli.id ? excecoesDe(cli) : null,
     financeiro: contato.perfil === 'responsavel' && FINANCEIRO.test(t) ? { em_aberto: [] } : null,
-    dentro_horario: true, agora: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), avisos: (await avisosAtivos()).map((a) => a.texto),
+    dentro_horario: await dentroHorario(), agora: new Date(agoraMs()).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), avisos: (await avisosAtivos()).map((a) => a.texto),
     historico: [], mensagem_atual: t,
   };
   const r = await responderIA(ctx);
-  if (!r.ok) return { resposta: (await txt('sem_ia')) + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'IA indisponível (' + r.motivo + ')' };
+  if (!r.ok) return junta({ resposta: (await txt('sem_ia')) + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'IA indisponível (' + r.motivo + ')' + ref });
+  let resp = (r.mensagens || []).map(limparSaida).filter(Boolean).join('\n\n');
+  const rc = await recessoAtivo();
+  if (r.acao === 'handoff') resp += '\n\n' + (await textoHandoff());
+  else if ((r.acao === 'orcamento' || r.acao === 'confirmar_com_equipe') && rc) resp += '\n\n' + (await txt('recesso_volta', { volta: rc.volta }));
   const acao = r.acao && r.acao !== 'nenhuma' ? ' · ação: ' + r.acao + (r.motivo_handoff ? ' (' + String(r.motivo_handoff).slice(0, 80) + ')' : '') : '';
-  return { resposta: (r.mensagens || []).map(limparSaida).filter(Boolean).join('\n\n'), origem: 'IA', detalhe: (achou ? 'base: ' + achou.tema : 'sem tema da base') + acao };
+  // só cita tema quando ele bate bem com a pergunta
+  return junta({ resposta: resp, origem: 'IA', detalhe: (achou ? 'base: ' + achou.tema : 'nenhum tema da base bate') + acao + ref });
 }
