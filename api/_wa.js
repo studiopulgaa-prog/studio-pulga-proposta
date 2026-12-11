@@ -92,6 +92,13 @@ export const lista = (para, { corpo, botao = 'ver opções', itens, cabecalho, r
   action: { button: corta(botao, 20), sections: [{ title: 'opções', rows: itens.slice(0, 10).map((i) => ({ id: corta(i.id, 200), title: corta(i.titulo, 24), description: i.descricao ? corta(i.descricao, 72) : undefined })) }] },
 }, op);
 
+// botões de resposta rápida (máx. 3, título até 20 letras). itens: [{id, titulo}]
+export const botoes = (para, { corpo, itens }, op) => enviar(para, 'interactive', {
+  type: 'button',
+  body: { text: corta(corpo, 1024) },
+  action: { buttons: itens.slice(0, 3).map((i) => ({ type: 'reply', reply: { id: corta(i.id, 256), title: corta(i.titulo, 20) } })) },
+}, op);
+
 // template aprovado. vars = ['texto 1', 'texto 2', ...] (corpo, na ordem {{1}}, {{2}}...). botaoUrl = sufixo da URL dinâmica (opcional)
 export const template = (para, nome, vars = [], { botaoUrl, ...op } = {}) => {
   const components = [];

@@ -143,19 +143,41 @@ se perguntarem se é robô: "sou a assistente virtual do studio pulga, a equipe 
 // ---- Dicas de gravação (parte 5): submenu, texto (da base de respostas, com este texto de reserva) e imagem opcional
 // As imagens ficam em /img/suporte/. Se o arquivo não existir, vai só o texto.
 export const DICAS_MENU = [
-  { id: 'd_iphone', titulo: 'Câmera do iPhone', descricao: '4K 30 qps, 9:16, grade e HDR', chave: 'camera_iphone', img: 'iphone-camera.png' },
-  { id: 'd_android', titulo: 'Câmera do Android', descricao: '4K 30 fps, 9:16, grade e HDR', chave: 'camera_android', img: 'android-camera.png' },
+  { id: 'd_iphone', titulo: 'Câmera do iPhone', descricao: 'passo a passo com prints', chave: 'camera_iphone', passos: 'iphone' },
+  { id: 'd_android', titulo: 'Câmera do Android', descricao: '4K 30 fps, 9:16, grade e HDR', chave: 'camera_android', passos: 'android' },
   { id: 'd_rolo', titulo: 'Achar o vídeo no rolo', descricao: 'onde ficam os vídeos gravados', chave: 'rolo_camera', img: 'rolo-camera.png' },
   { id: 'd_lente', titulo: 'Limpar a lente', descricao: 'imagem nítida, sem mancha', chave: 'limpar_lente', img: 'limpar-lente.png' },
   { id: 'd_luz', titulo: 'Luz natural', descricao: 'janela, contraluz e horário', chave: 'luz_natural' },
   { id: 'd_audio', titulo: 'Áudio e microfone', descricao: 'som limpo, sem eco', chave: 'audio_microfone' },
   { id: 'd_estab', titulo: 'Estabilidade', descricao: 'imagem firme, sem tremer', chave: 'estabilidade' },
 ];
+// Passo a passo com prints (configurar a câmera do celular). Imagens em /img/suporte/.
+// Se faltar alguma imagem, o bot manda só o texto da base (camera_iphone / camera_android).
+export const PASSOS_CAMERA = {
+  iphone: {
+    abre: 'bora deixar o iphone na qualidade máxima 📱 são 5 passos rapidinhos:',
+    passos: [
+      { img: 'iphone-1.jpg', legenda: '1/5 · abre os Ajustes do iPhone e toca em Câmera' },
+      { img: 'iphone-2.jpg', legenda: '2/5 · toca em Gravação de Vídeo' },
+      { img: 'iphone-3.jpg', legenda: '3/5 · escolhe 4K a 30 fps. se o seu iPhone não tiver essa opção, escolhe a maior resolução da lista (4K; se não tiver 4K, 1080p) a 30 fps' },
+      { img: 'iphone-4.jpg', legenda: '4/5 · na mesma tela, deixa o Vídeo HDR desligado (as cores ficam mais fiéis nas redes). se o seu iPhone não tiver essa opção, pode pular' },
+      { img: 'iphone-5.jpg', legenda: '5/5 · volta pra tela Câmera e liga a Grade (ajuda a alinhar a imagem)' },
+    ],
+    fim: 'pronto ✅ agora é gravar na vertical (9:16), no modo vídeo, com a lente 1x.\n\ntem também uns ajustes opcionais que deixam o vídeo ainda melhor (alguns só existem nos iPhones mais novos). quer ver?',
+    opcionais: [
+      { img: 'iphone-op1.jpg', legenda: 'opcional · em Gravação de Vídeo, liga a Estabilização Aprimorada (imagem mais firme) e o Bloquear Câmera (o iPhone não troca de lente sozinho no meio do take)' },
+      { img: 'iphone-op2.jpg', legenda: 'opcional · na tela Câmera, liga o Nível (mostra quando o celular está reto)' },
+      { img: 'iphone-op3.jpg', legenda: 'opcional · ainda na tela Câmera, toca em Preservar Ajustes' },
+      { img: 'iphone-op4.jpg', legenda: 'e deixa Modo da Câmera ligado: a câmera já abre no vídeo, do jeito que você deixou' },
+    ],
+  },
+};
+
 export const DICAS_PADRAO = {
   "rolo_camera": "os vídeos que você grava ficam no rolo da câmera (app Fotos no iPhone, Galeria no Android) 💫 pra mandar pra gente sem perder qualidade, manda como documento: toca em Enviar material no menu.",
   "dicas_gravacao": "dicas rapidinhas pra gravar bem 🎬\n\n• celular na vertical (9:16) e lente limpa\n• luz natural de frente ou de lado, nunca atrás\n• segura firme com as duas mãos e mexe devagar\n• fala pertinho do celular, em lugar sem eco\n• takes de 5 a 30 segundos, com 2 segundos parado no começo e no fim\n\nquer o passo a passo da câmera? toca em Dicas de gravação no menu 💫",
-  "camera_iphone": "no iphone 📱\n\n1. ajustes > câmera > gravar vídeo > 4K a 30 qps\n2. ajustes > câmera > grade: ligada (ajuda a alinhar)\n3. em gravar vídeo, desliga o vídeo HDR (as cores ficam mais fiéis nas redes)\n4. grava na vertical (9:16), no modo vídeo, com a lente 1x",
-  "camera_android": "no android 📱 (os nomes mudam um pouco de marca pra marca)\n\n1. câmera > engrenagem > tamanho do vídeo: 4K (UHD) a 30 fps\n2. liga as linhas de grade\n3. desliga o vídeo HDR / HDR10+\n4. grava na vertical (9:16), no modo vídeo, com a lente 1x",
+  "camera_iphone": "no iphone 📱\n\n1. ajustes > câmera > gravação de vídeo > 4K a 30 fps (se não tiver, escolhe a maior opção da lista)\n2. em câmera, liga a grade (ajuda a alinhar)\n3. em gravação de vídeo, desliga o vídeo HDR (as cores ficam mais fiéis nas redes)\n4. grava na vertical (9:16), no modo vídeo, com a lente 1x",
+  "camera_android": "no android 📱 (os nomes mudam um pouco de marca pra marca)\n\n1. câmera > engrenagem > tamanho do vídeo: 4K (UHD) a 30 fps (se não tiver, escolhe a maior opção)\n2. liga as linhas de grade\n3. desliga o vídeo HDR / HDR10+\n4. grava na vertical (9:16), no modo vídeo, com a lente 1x",
   "limpar_lente": "antes de gravar, limpa a lente com um paninho macio (de óculos ou camiseta de algodão) 🧽 marca de dedo deixa a imagem embaçada e com brilho estourado. evita papel e álcool.",
   "luz_natural": "luz natural é a melhor amiga ☀️ grava de frente pra janela ou com a luz batendo de lado. contraluz (janela ou sol atrás) escurece o assunto e estoura o fundo. no ambiente, acende as luzes e abre as cortinas, e evita o sol forte do meio-dia.",
   "audio_microfone": "pra áudio limpinho 🎙️ fala perto do celular (de um palmo a um braço), em lugar sem eco e sem barulho (ar-condicionado, obra, rua). microfone de lapela ajuda muito. grava 5 segundos de teste e escuta antes de gravar tudo.",

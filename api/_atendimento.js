@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { AsyncLocalStorage } from 'async_hooks';
 import { get, um, ins, upd, contar, agoraIso, primeiraVez, config, alerta, mascTel, mascEmail } from './_wadb.js';
 import { rpc } from './_email.js';
-import { texto, lista, template, imagem, marcarLida, normTel, variantesTel } from './_wa.js';
+import { texto, lista, botoes, template, imagem, marcarLida, normTel, variantesTel } from './_wa.js';
 import { enviarEmail, emailValido, esc } from './_resend.js';
 import { responderIA, iaLigada, iaConfig, limparSaida, pedeHumano } from './_waia.js';
 import { kbAtiva, kbPorChave, kbParaIA, excecoesDe, buscarKb } from './_kb.js';
@@ -12,7 +12,7 @@ import { abertosDoCliente, pixCopiaCola, notaFiscal, ultimosPagos, brl, dataBR, 
 import { pushMensagem, notificar, previaSegura } from './_push.js';
 import { planoDoCliente } from './_planos.js';
 import * as DR from './_drive.js';
-import { DICAS_MENU, DICAS_PADRAO, MENU_PADRAO, MENU_CLIENTE, MENU_VISITANTE, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, SITE_STUDIO, COMO_TRABALHAR_URL } from './_watextos.js';
+import { DICAS_MENU, DICAS_PADRAO, PASSOS_CAMERA, MENU_PADRAO, MENU_CLIENTE, MENU_VISITANTE, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, SITE_STUDIO, COMO_TRABALHAR_URL } from './_watextos.js';
 
 const H = 3600 * 1000;
 const REVALIDAR_DIAS = 90;
@@ -272,7 +272,31 @@ export async function imagemExiste(arq) {
   try { const r = await fetch(IMG_BASE + arq, { method: 'HEAD', signal: ctrl.signal }); ok = r.ok && /^image\//.test(r.headers.get('content-type') || ''); } catch (e) { ok = false; } finally { clearTimeout(t); }
   IMG_CACHE[arq] = { t: Date.now(), ok }; return ok;
 }
+// passo a passo da câmera com prints. Devolve null se faltar imagem (aí vai o texto da base)
+async function passosCamera(conv, qual) {
+  const p = PASSOS_CAMERA[qual];
+  if (!p) return null;
+  for (const s of p.passos) if (!(await imagemExiste(s.img))) return null;
+  await diz(conv, p.abre);
+  for (const s of p.passos) { const r = await imagem(conv.telefone, IMG_BASE + s.img, s.legenda, op(conv, 'menu')); if (!r || !r.ok) return null; }
+  if (p.opcionais && p.opcionais.length) return botoes(conv.telefone, { corpo: p.fim, itens: [{ id: 'o_' + qual, titulo: 'ver opcionais' }, { id: 'o_fim', titulo: 'tudo certo' }] }, op(conv, 'menu'));
+  await diz(conv, p.fim);
+  return diz(conv, await txt('dica_mais'));
+}
+async function opcionaisCamera(conv, qual) {
+  const p = PASSOS_CAMERA[qual];
+  if (p && p.opcionais) {
+    for (const s of p.opcionais) {
+      const r = (await imagemExiste(s.img)) ? await imagem(conv.telefone, IMG_BASE + s.img, s.legenda, op(conv, 'menu')) : null;
+      if (!r || !r.ok) await diz(conv, s.legenda);
+    }
+  }
+  return diz(conv, await txt('dica_mais'));
+}
+// sem saber o celular: pergunta iPhone ou Android (os botões caem nas dicas d_iphone / d_android)
+const perguntaCelular = (conv) => botoes(conv.telefone, { corpo: 'te mando o passo a passo com prints 📱 qual é o seu celular?', itens: [{ id: 'd_iphone', titulo: 'iPhone' }, { id: 'd_android', titulo: 'Android' }] }, op(conv, 'menu'));
 async function dica(conv, d) {
+  if (d.passos) { const r = await passosCamera(conv, d.passos); if (r) return r; }
   const k = await kbPorChave(d.chave), corpo = k ? k.resposta : DICAS_PADRAO[d.chave] || '';
   if (d.img && (await imagemExiste(d.img))) {
     const r = await imagem(conv.telefone, IMG_BASE + d.img, corpo, op(conv, 'menu'));
@@ -397,13 +421,22 @@ const LOGIN_SUSPEITO = /(login|acess|entr(ou|aram|ar)|invad|hack|senha|c[oó]dig
 // troca do dia de vencimento: informa 10 ou 20 e passa para a equipe
 const VENC_TROCA = /((troc|mud|alter)\w*.{0,30}(dia|data).{0,25}(venciment|pagament|boleto))|((venciment|vence).{0,40}(outro dia|pra o dia|para o dia|dia \d|trocar|mudar|alterar))/i;
 // dicas de gravação: com tema claro, responde pela base e só depois oferece a equipe
+// configurar a câmera do celular: passo a passo com prints (pergunta iPhone ou Android se não disser)
+const CEL_ACAO = /(configur|regul|melhor qualidade|qualidade m[aá]xima|mais qualidade|resolu[cç][aã]o|\b4k\b|ajust\w* (d[oa] |o |a |meu |minha )?(celular|c[aâ]mera|iphone|android))/i;
+const CEL_OBJ = /(celular|c[aâ]mera|telefone|aparelho|iphone|android|samsung|galaxy|motorola|xiaomi|redmi)/i;
+const MARCA_IOS = /\b(iphone|ios|apple)\b/i, MARCA_AND = /\b(android|samsung|galaxy|motorola|moto g|xiaomi|redmi|poco)\b/i;
 const DICAS_DIRETAS = ['estabilidade', 'luz_natural', 'audio_microfone', 'limpar_lente', 'camera_iphone', 'camera_android'];
 export async function regraDireta(t, { perfil, base }) {
   if (!t) return null;
   if (LOGIN_SUSPEITO.test(t)) return { tipo: 'login' };
   if (perfil === 'responsavel' && VENC_TROCA.test(t)) return { tipo: 'vencimento' };
   const top = buscarKb(base, t, true)[0];
-  if (top && DICAS_DIRETAS.includes(top.r.chave) && top.s >= 4) return { tipo: 'dica', item: top.r };
+  if (CEL_ACAO.test(t) && CEL_OBJ.test(t)) return { tipo: 'camera', qual: MARCA_IOS.test(t) ? 'iphone' : MARCA_AND.test(t) ? 'android' : null };
+  if (top && DICAS_DIRETAS.includes(top.r.chave) && top.s >= 4) {
+    if (top.r.chave === 'camera_iphone') return { tipo: 'camera', qual: 'iphone' };
+    if (top.r.chave === 'camera_android') return { tipo: 'camera', qual: 'android' };
+    return { tipo: 'dica', item: top.r };
+  }
   return null;
 }
 async function aplicarRegra(conv, cli, contato, t, rg) {
@@ -417,6 +450,11 @@ async function aplicarRegra(conv, cli, contato, t, rg) {
   if (rg.tipo === 'vencimento') {
     await diz(conv, await txt('vencimento_dias'));
     return handoff(conv, { motivo: `quer trocar o dia de vencimento: "${t.slice(0, 100)}"`, cliente: cli });
+  }
+  if (rg.tipo === 'camera') {
+    if (!rg.qual) return perguntaCelular(conv);
+    const d = DICAS_MENU.find((x) => x.passos === rg.qual);
+    if (d) { const r = await passosCamera(conv, rg.qual); if (r) return r; const k = await kbPorChave(d.chave); await diz(conv, k ? k.resposta : DICAS_PADRAO[d.chave] || ''); return diz(conv, await txt('dica_mais')); }
   }
   await diz(conv, rg.item.resposta);
   return diz(conv, await txt('dica_mais'));
@@ -682,7 +720,10 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     case 'm_rec': return recesso(conv);
     case 'm_como': return comoTrabalhamos(conv);
     case 'm_equipe': return handoff(conv, { motivo: 'cliente pediu para falar com a equipe (menu)', cliente: cli });
-    default: if (/^d_/.test(e.id || '')) { const d = DICAS_MENU.find((x) => x.id === e.id); if (d) return dica(conv, d); } break;
+    case 'o_fim': return diz(conv, await txt('dica_mais'));
+    default:
+      if (/^o_/.test(e.id || '') && PASSOS_CAMERA[e.id.slice(2)]) return opcionaisCamera(conv, e.id.slice(2));
+      if (/^d_/.test(e.id || '')) { const d = DICAS_MENU.find((x) => x.id === e.id); if (d) return dica(conv, d); } break;
   }
   // equipe do cliente: financeiro, contrato, cancelamento e dados do responsável só com o responsável
   if (contato.perfil !== 'responsavel' && restritoEquipe(t) && !/falar com a equipe|chama(r)? (a|alguém da) equipe/i.test(t)) return diz(conv, await txt('so_responsavel_equipe'));
@@ -759,6 +800,14 @@ async function simular(pergunta, { perfil, plano, cliente }) {
   const rg = await regraDireta(t, { perfil: contato.perfil, base });
   if (rg && rg.tipo === 'login') { const k = await kbPorChave('login_instagram'); return junta({ resposta: (k ? k.resposta + '\n\n' : '') + (await txt('login_alerta')), origem: 'menu', detalhe: 'regra: login no Instagram → alerta URGENTE + push na hora (também no recesso)' + ref }); }
   if (rg && rg.tipo === 'vencimento') { const h = await textoHandoff(); return junta({ resposta: (await txt('vencimento_dias')) + '\n\n' + h, origem: 'menu', detalhe: 'regra: troca de vencimento (10 ou 20) → passa para a equipe' + ref }); }
+  if (rg && rg.tipo === 'camera') {
+    if (!rg.qual) return junta({ resposta: 'te mando o passo a passo com prints 📱 qual é o seu celular?\n[botões: iPhone · Android]', origem: 'menu', detalhe: 'regra: configurar a câmera → pergunta iPhone ou Android' + ref });
+    const p = PASSOS_CAMERA[rg.qual], d = DICAS_MENU.find((x) => x.passos === rg.qual);
+    let ok = !!p; if (p) for (const s of p.passos) if (!(await imagemExiste(s.img))) { ok = false; break; }
+    if (ok) return junta({ resposta: [p.abre, ...p.passos.map((s) => '[imagem ' + s.img + '] ' + s.legenda), p.fim + (p.opcionais ? '\n[botões: ver opcionais · tudo certo]' : '')].join('\n\n'), origem: 'menu', detalhe: 'regra: passo a passo da câmera do ' + (rg.qual === 'iphone' ? 'iPhone' : 'Android') + ' com prints' + ref });
+    const k = d ? await kbPorChave(d.chave) : null;
+    return junta({ resposta: (k ? k.resposta : DICAS_PADRAO[d ? d.chave : ''] || '') + '\n\n' + (await txt('dica_mais')), origem: 'base', detalhe: 'regra: câmera do ' + (rg.qual === 'iphone' ? 'iPhone' : 'Android') + ' (sem prints ainda: só texto)' + ref });
+  }
   if (rg && rg.tipo === 'dica') return junta({ resposta: rg.item.resposta + '\n\n' + (await txt('dica_mais')), origem: 'base', detalhe: 'tema: ' + rg.item.tema + ' (dica direta, equipe só depois)' + ref });
   const achados = buscarKb(base, t, true), achou = achados[0] ? achados[0].r : null;
   if (!iaLigada()) {
