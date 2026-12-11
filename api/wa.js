@@ -10,7 +10,7 @@ import { sessao } from './_seg.js';
 import * as OS from './_os.js';
 import { get, um, ins, upd, del, contar, agoraIso, config as cfg, salvarConfig, primeiraVez, alerta, mascTel } from './_wadb.js';
 import { assinaturaOk, atualizarStatus, texto, template, listarTemplates, criarTemplate, normTel, ativo as waAtivo, configurado as waConfigurado } from './_wa.js';
-import { processarMensagem, processarEco, cnpjValido, handoff, horarioTexto } from './_atendimento.js';
+import { processarMensagem, processarEco, cnpjValido, handoff, horarioTexto, simularBot } from './_atendimento.js';
 import { rodarRegua, eventoAsaas, hojeBR, diasDesde } from './_regua.js';
 import { clientePorCnpj, abertosEntre, asaasConfigurado, brl, dataBR } from './_asaas.js';
 import { iaLigada, usoDoMes, limiteMensal, MODELO, MODELOS, IA_PADRAO, iaConfig, sugerirIA } from './_waia.js';
@@ -147,7 +147,7 @@ function validarCliente(c, fichaNova, rascunho = false) {
 const SO_ISAQUE = new Set(['config', 'config_salvar', 'templates', 'templates_criar', 'teste_envio', 'senhas', 'senha_salvar', 'senha_remover', 'cobranca', 'regua_pular', 'regua_simular',
   'cliente_status', 'cliente_salvar', 'contato_salvar', 'contato_acao', 'asaas_buscar', 'clientes', 'financeiro', 'metas_get', 'metas_salvar',
   'planos_regras', 'planos_regras_salvar', 'plano_definir', 'clicksign_buscar', 'cliente_confirmar', 'kb_lista', 'kb_salvar', 'kb_excluir', 'excecoes_salvar', 'contato_promover',
-  'cnpj_consultar', 'novo_cliente', 'novo_cliente_rascunho', 'asaas_preparar', 'asaas_criar']);
+  'cnpj_consultar', 'novo_cliente', 'novo_cliente_rascunho', 'asaas_preparar', 'asaas_criar', 'bot_testar']);
 
 async function admin(req, res, b) {
   const S = await sessao(req);
@@ -226,6 +226,15 @@ async function admin(req, res, b) {
         return res.json(r);
       }
       case 'onb_senha_temp': if (!UUID.test(String(b.id || ''))) return res.json({ ok: false, erro: 'id' }); return res.json(await NV.senhaTemporaria(b.id));
+      // ----- Ajustes › Testar o bot: SIMULAÇÃO, até 5 perguntas por chamada (nada é enviado)
+      case 'bot_testar': {
+        const L = (Array.isArray(b.perguntas) ? b.perguntas : []).slice(0, 5).map((x) => txt(x, 500)).filter(Boolean);
+        if (!L.length) return res.json({ ok: false, erro: 'escreva uma pergunta' });
+        const perfil = ['visitante', 'equipe', 'responsavel'].includes(b.perfil) ? b.perfil : 'responsavel', plano = ['v1', 'p1', 'p2', 'p3'].includes(b.plano) ? b.plano : null;
+        const out = [];
+        for (const pq of L) { try { out.push({ pergunta: pq, ...(await simularBot(pq, { perfil, plano })) }); } catch (e) { out.push({ pergunta: pq, resposta: '', origem: 'erro', detalhe: String(e && e.message || e).slice(0, 120) }); } }
+        return res.json({ ok: true, ia: iaLigada(), lista: out });
+      }
       // ----- follow-up: arquivo automático (mais de 60 dias sem ação) e "Restaurar" (parte 4)
       case 'follow_restauradas': {
         try { const L = (await get('os_follow', {}, 'restaurada_em desc', 1000)) || []; const m = {}; L.forEach((x) => { m[x.proposta_id] = x.restaurada_em; }); return res.json({ ok: true, mapa: m }); }

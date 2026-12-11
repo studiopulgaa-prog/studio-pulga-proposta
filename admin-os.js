@@ -869,6 +869,7 @@
     wa('metas_get').then(function (r) { if (r.ok && r.metas) { m1.value = r.metas.recebido_mes || ''; m2.value = r.metas.propostas_fechadas_mes || ''; } });
     regrasPlanos(w);
     baseRespostas(w);
+    testarBot(w);
     // usuários
     var hu = E('div', 'sec-hd'); hu.appendChild(E('h2', 'sec', 'Usuários')); hu.appendChild(E('span')); w.appendChild(hu);
     var cu = E('div', 'os-list'); w.appendChild(cu);
@@ -971,6 +972,60 @@
     fb.appendChild(bs);
   }
 
+  // ---- Ajustes > Testar o bot (simulação: nada é enviado)
+  var BATERIA = ['oi', 'qual o horário de atendimento?', 'vocês trabalham no fim de ano?', 'quantas diárias de gravação eu tenho por mês?', 'preciso remarcar a gravação de amanhã',
+    'quanto tempo demora pra ficar pronto o vídeo?', 'posso pedir quantas alterações no vídeo?', 'quero mudar a música do reels', 'vocês fazem arte pra data comemorativa?', 'vocês postam stories todo dia?',
+    'tem drone no meu plano?', 'quero um post extra essa semana', 'como aprovo o post?', 'como funciona o trello?', 'como mando os vídeos pra vocês?',
+    'vocês me mandam os arquivos brutos?', 'vocês fazem tráfego pago?', 'como configuro a câmera do iphone?', 'e no android, como deixo em 4k?', 'meu vídeo ficou embaçado',
+    'qual a melhor luz pra gravar?', 'o som ficou com eco', 'o vídeo ficou tremido', 'me manda a segunda via do boleto', 'meu pagamento atrasou, tem multa?',
+    'quero cancelar o contrato', 'vocês garantem seguidores?', 'chegou um aviso de login no instagram', 'sou da equipe, o que posso pedir?', 'quero falar com alguém da equipe'];
+  var TB = {res: []};
+  function testarBot(w) {
+    var hd = E('div', 'sec-hd'); hd.appendChild(E('h2', 'sec', 'Testar o bot')); hd.appendChild(E('span')); w.appendChild(hd);
+    var c = E('div', 'card'); c.id = 'osTB'; w.appendChild(c);
+    c.appendChild(E('p', 'card-sub', 'Simulação: nada é enviado no WhatsApp e nenhuma conversa é criada. Com a IA ligada, cada pergunta usa a IA de verdade (conta no limite do mês).'));
+    var g = E('div', 'os-nc'); c.appendChild(g);
+    var sel = function (rot, op, val) { var l = E('label', 'os-eq-l'); l.appendChild(E('span', null, rot)); var i = E('select', 'inp'); op.forEach(function (o) { var e = E('option', null, o[1]); e.value = o[0]; i.appendChild(e); }); i.value = val; l.appendChild(i); g.appendChild(l); return i; };
+    var sp = sel('Perfil', [['responsavel', 'Responsável'], ['equipe', 'Equipe do cliente'], ['visitante', 'Visitante']], 'responsavel');
+    var spl = sel('Plano', [['v1', 'Plano V1'], ['p1', 'Plano 01'], ['p2', 'Plano 02'], ['p3', 'Plano 03'], ['', 'A confirmar']], 'p2');
+    var lq = E('label', 'os-eq-l'); lq.appendChild(E('span', null, 'Pergunta livre')); var iq = E('input', 'inp'); iq.maxLength = 500; iq.placeholder = 'Ex.: posso gravar no sábado?'; lq.appendChild(iq); c.appendChild(lq);
+    var ac = E('div', 'os-nc-ac'); c.appendChild(ac);
+    var st = E('p', 'card-sub'); st.setAttribute('aria-live', 'polite');
+    var tab = E('div'); 
+    var roda = function (L, bt) {
+      bt.disabled = true; TB.res = []; var i = 0;
+      var prox = function () {
+        if (i >= L.length) { bt.disabled = false; st.textContent = 'Pronto: ' + TB.res.length + (TB.res.length === 1 ? ' resposta' : ' respostas') + ' (simulação).'; return; }
+        var lote = L.slice(i, i + 3); i += lote.length; st.textContent = 'Testando ' + Math.min(i, L.length) + ' de ' + L.length + '…';
+        wa('bot_testar', {perguntas: lote, perfil: sp.value, plano: spl.value}).then(function (r) {
+          if (!r.ok) { bt.disabled = false; st.textContent = r.erro || 'erro'; return; }
+          TB.res = TB.res.concat(r.lista); desenha(); prox();
+        });
+      };
+      limpa(tab); prox();
+    };
+    var b1 = B('os-btn', 'Perguntar', function () { if (!iq.value.trim()) return iq.focus(); roda([iq.value.trim()], b1); }); ac.appendChild(b1);
+    var b2 = B('os-btn pri', 'Rodar as 30 perguntas', function () { roda(BATERIA, b2); }); ac.appendChild(b2);
+    var b3 = B('os-btn', 'Exportar', function () {
+      if (!TB.res.length) return msg('Rode o teste primeiro.', true);
+      var esc = function (x) { return '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"'; };
+      var csv = '﻿pergunta;resposta;origem;detalhe;perfil;plano\n' + TB.res.map(function (x) { return [x.pergunta, x.resposta, x.origem, x.detalhe, sp.value, spl.value || 'a confirmar'].map(esc).join(';'); }).join('\n');
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'})); a.download = 'teste-do-bot.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }); ac.appendChild(b3);
+    c.appendChild(st); c.appendChild(tab);
+    function desenha() {
+      limpa(tab); var tw = E('div', 'os-tw'), t = E('table', 'os-t os-tb'); tw.appendChild(t);
+      var th = E('thead'), tr = E('tr'); ['Pergunta', 'Resposta', 'Origem'].forEach(function (h) { var x = E('th', null, h); x.scope = 'col'; tr.appendChild(x); }); th.appendChild(tr); t.appendChild(th);
+      var tb = E('tbody'); t.appendChild(tb);
+      TB.res.forEach(function (x) {
+        var r = E('tr'); r.appendChild(E('td', null, x.pergunta));
+        var rr = E('td'); rr.appendChild(E('div', 'os-tb-r', x.resposta || '—')); if (x.detalhe) rr.appendChild(E('span', 'os-tb-d', x.detalhe)); r.appendChild(rr);
+        var o = E('td'); o.appendChild(E('span', 'os-b ' + ({base: 'ok', IA: 'br', menu: '', erro: 'er'}[x.origem] || ''), {base: 'Base', IA: 'IA', menu: 'Menu', erro: 'Erro'}[x.origem] || x.origem)); r.appendChild(o);
+        tb.appendChild(r);
+      });
+      tab.appendChild(tw);
+    }
+  }
   // ---- Ajustes > Base de respostas (o que o bot responde) + IA (modelo e limites)
   var KBS = {d: null, ed: null, q: ''};
   var PL_CURTO = {v1: 'V1', p1: '01', p2: '02', p3: '03'};

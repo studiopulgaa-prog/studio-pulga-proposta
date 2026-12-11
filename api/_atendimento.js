@@ -3,15 +3,15 @@
 import crypto from 'crypto';
 import { get, um, ins, upd, contar, agoraIso, primeiraVez, config, alerta, mascTel, mascEmail } from './_wadb.js';
 import { rpc } from './_email.js';
-import { texto, lista, template, marcarLida, normTel, variantesTel } from './_wa.js';
+import { texto, lista, template, imagem, marcarLida, normTel, variantesTel } from './_wa.js';
 import { enviarEmail, emailValido, esc } from './_resend.js';
 import { responderIA, iaLigada, iaConfig, limparSaida, pedeHumano } from './_waia.js';
-import { kbAtiva, kbPorChave, kbParaIA, excecoesDe } from './_kb.js';
+import { kbAtiva, kbPorChave, kbParaIA, excecoesDe, buscarKb } from './_kb.js';
 import { abertosDoCliente, pixCopiaCola, notaFiscal, ultimosPagos, brl, dataBR, asaasConfigurado } from './_asaas.js';
 import { pushMensagem, notificar, previaSegura } from './_push.js';
 import { planoDoCliente } from './_planos.js';
 import * as DR from './_drive.js';
-import { MENU_PADRAO, MENU_CLIENTE, MENU_VISITANTE, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, SITE_STUDIO, COMO_TRABALHAR_URL } from './_watextos.js';
+import { DICAS_MENU, DICAS_PADRAO, MENU_PADRAO, MENU_CLIENTE, MENU_VISITANTE, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, SITE_STUDIO, COMO_TRABALHAR_URL } from './_watextos.js';
 
 const H = 3600 * 1000;
 const REVALIDAR_DIAS = 90;
@@ -233,6 +233,29 @@ async function gravacao(conv, cli) {
   if (cli && cli.manual_gravacao_url) await diz(conv, 'aqui tá o seu manual de gravação completinho 💌 ' + cli.manual_gravacao_url);
   return diz(conv, 'quer agendar ou remarcar uma gravação? me manda 2 ou 3 opções de dia e horário que eu passo pra equipe confirmar 💫');
 }
+// ---------- Dicas de gravação: submenu + texto da base (ou o de reserva) + imagem de /img/suporte/ se existir ----------
+async function dicasMenu(conv) {
+  const k = await kbPorChave('dicas_gravacao');
+  return lista(conv.telefone, { corpo: k ? k.resposta : DICAS_PADRAO.dicas_gravacao, botao: 'ver dicas', itens: DICAS_MENU.map((d) => ({ id: d.id, titulo: d.titulo, descricao: d.descricao })) }, op(conv, 'menu'));
+}
+const IMG_BASE = new URL(COMO_TRABALHAR_URL).origin + '/img/suporte/';
+const IMG_CACHE = {};
+export async function imagemExiste(arq) {
+  const c = IMG_CACHE[arq]; if (c && Date.now() - c.t < 10 * 60000) return c.ok;
+  let ok = false;
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 3000);
+  try { const r = await fetch(IMG_BASE + arq, { method: 'HEAD', signal: ctrl.signal }); ok = r.ok && /^image\//.test(r.headers.get('content-type') || ''); } catch (e) { ok = false; } finally { clearTimeout(t); }
+  IMG_CACHE[arq] = { t: Date.now(), ok }; return ok;
+}
+async function dica(conv, d) {
+  const k = await kbPorChave(d.chave), corpo = k ? k.resposta : DICAS_PADRAO[d.chave] || '';
+  if (d.img && (await imagemExiste(d.img))) {
+    const r = await imagem(conv.telefone, IMG_BASE + d.img, corpo, op(conv, 'menu'));
+    if (r && r.ok) return r;
+  }
+  return diz(conv, corpo);
+}
+
 // respostas do menu vêm da base (kb_respostas); sem a base, cai no texto antigo
 async function material(conv, cli) {
   const k = await kbPorChave('enviar_material'); if (k) return diz(conv, k.resposta);
@@ -525,6 +548,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     if (e.id === 'v_cliente' || /\b(sou cliente|ja sou cliente|já sou cliente)\b/i.test(t)) return pedirCnpj(conv, estado);
     if (e.id === 'v_equipe' || pedeHumano(t)) return handoff(conv, { motivo: 'visitante pediu para falar com a equipe' + (t ? ': "' + t.slice(0, 80) + '"' : ''), cliente: null });
     if (cnpjValido(t)) return receberCnpj(conv, { ...estado, passo: 'cnpj' }, t);
+    if (e.audio) return diz(conv, await txt('audio'));
     if (e.midia && e.tipo !== 'sticker') { await diz(conv, await txt('midia_nao_verificado')); return menuVisitante(conv); }
     if (contato && contato.cliente_id && !contato.verificado_em) return pedirCnpj(conv, estado);
     return menuVisitante(conv);
@@ -539,6 +563,13 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
   const hoje = diaBR();
   if (e.tipo === 'sticker') return null;
   if (e.info) return respostaMaterial(conv, cli, e, estado);
+  if (e.audio) {   // cliente verificado mandou áudio: responde e avisa a equipe (no máximo 1 alerta a cada 30 min por conversa)
+    if (!(estado.audio_alerta && Date.now() - estado.audio_alerta < 30 * 60000)) {
+      await salvarEstado(conv, { ...estado, audio_alerta: Date.now() });
+      await alerta('audio', { cliente_id: cli.id, conversa_id: conv.id, resumo: `${cli.nome}: ${contato.nome || 'cliente'} mandou um áudio pelo suporte. ouça no Atendimento` });
+    }
+    return diz(conv, await txt('audio'));
+  }
   if (conv.menu_dia !== hoje && !e.id) {
     await upd('wa_conversas', { id: conv.id }, { menu_dia: hoje });
     await menuCliente(conv, nome);
@@ -546,17 +577,17 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
   }
   if (/^menu$/i.test(t)) return menuCliente(conv, nome);
 
-  if (e.audio) return diz(conv, await txt('audio'));
 
   switch (e.id) {
     case 'm_plano': return diz(conv, 'me conta sua dúvida sobre o plano ou o conteúdo 💫');
     case 'm_fin': return financeiro(conv, cli, contato);
     case 'm_grav': return gravacao(conv, cli);
     case 'm_mat': return material(conv, cli);
+    case 'm_dicas': return dicasMenu(conv);
     case 'm_rec': return recesso(conv);
     case 'm_como': return comoTrabalhamos(conv);
     case 'm_equipe': return handoff(conv, { motivo: 'cliente pediu para falar com a equipe (menu)', cliente: cli });
-    default: break;
+    default: if (/^d_/.test(e.id || '')) { const d = DICAS_MENU.find((x) => x.id === e.id); if (d) return dica(conv, d); } break;
   }
   // equipe do cliente: financeiro, contrato, cancelamento e dados do responsável só com o responsável
   if (contato.perfil !== 'responsavel' && restritoEquipe(t) && !/falar com a equipe|chama(r)? (a|alguém da) equipe/i.test(t)) return diz(conv, await txt('so_responsavel_equipe'));
@@ -582,4 +613,42 @@ export async function processarEco(eco) {
   const horas = Number(await config('ia_pausa_quando_equipe_responde_horas', 12)) || 12;
   const assumida = conv.modo === 'humano' && !conv.humano_ate;   // assumida no admin: continua sem prazo até "Resolver"
   await upd('wa_conversas', { id: conv.id }, { modo: 'humano', humano_desde: assumida ? conv.humano_desde || agoraIso() : agoraIso(), humano_ate: assumida ? null : new Date(Date.now() + horas * H).toISOString(), nao_lidas: 0, ultima_msg_em: agoraIso() });
+}
+
+// ---------- Ajustes › Testar o bot: SIMULAÇÃO (nada é enviado nem gravado na conversa) ----------
+// perfil: visitante | equipe | responsavel. plano: v1/p1/p2/p3 (ou vazio = a confirmar). Devolve {resposta, origem, detalhe}.
+export async function simularBot(pergunta, { perfil = 'responsavel', plano = 'p2' } = {}) {
+  const t = String(pergunta || '').trim().slice(0, 500);
+  if (!t) return { resposta: '', origem: 'menu', detalhe: 'pergunta vazia' };
+  const menuTxt = (L) => L.map((i) => '• ' + i.titulo).join('\n');
+  if (perfil === 'visitante') {
+    if (pedeHumano(t)) return { resposta: await txt('handoff'), origem: 'menu', detalhe: 'passa para a equipe' };
+    if (/\b(sou cliente|ja sou cliente|já sou cliente)\b/i.test(t)) return { resposta: await txt('pedir_cnpj'), origem: 'menu', detalhe: 'pede o CNPJ' };
+    if (cnpjValido(t)) return { resposta: (await txt('codigo_enviado', { email: '' })) + '\n\n' + (await txt('oferta_autorizar')), origem: 'menu', detalhe: 'CNPJ: código por e-mail (com e-mail mascarado se o CNPJ existir)' };
+    const m = await config('textos_menu', MENU_PADRAO);
+    return { resposta: (m.saudacao_visitante || MENU_PADRAO.saudacao_visitante) + '\n' + menuTxt(MENU_VISITANTE), origem: 'menu', detalhe: 'visitante só vê o menu' };
+  }
+  const contato = { perfil: perfil === 'equipe' ? 'equipe' : 'responsavel', nome: 'Teste' };
+  const cli = { id: null, nome: 'Cliente de teste', nome_contato: 'Teste', status: 'ativo', plano: ['v1', 'p1', 'p2', 'p3'].includes(plano) ? plano : null, plano_status: ['v1', 'p1', 'p2', 'p3'].includes(plano) ? 'confirmado' : 'a_confirmar', vencimento_dia: 10 };
+  if (SAUDACAO_SO.test(t) || /^menu$/i.test(t)) { const m = await config('textos_menu', MENU_PADRAO); return { resposta: (m.saudacao_cliente || MENU_PADRAO.saudacao_cliente).replace('{nome}', 'Teste') + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'saudação: mostra o menu' }; }
+  if (contato.perfil !== 'responsavel' && restritoEquipe(t) && !/falar com a equipe/i.test(t)) return { resposta: await txt('so_responsavel_equipe'), origem: 'menu', detalhe: 'regra: equipe não trata esse assunto' };
+  if (pedeHumano(t)) return { resposta: await txt('handoff'), origem: 'menu', detalhe: 'passa para a equipe' };
+  const base = (await kbAtiva(cli.plano_status === 'a_confirmar' ? null : cli.plano)).filter((r) => contato.perfil === 'responsavel' || !['atraso_pagamento', 'cancelamento', 'segunda_via'].includes(r.chave));
+  const achou = buscarKb(base, t)[0] || null;
+  if (!iaLigada()) {
+    if (contato.perfil === 'responsavel' && /(boleto|pix|2a via|segunda via|pagar|pagamento|fatura|nota fiscal|\bnf\b)/i.test(t)) return { resposta: '(abre o Financeiro: boletos e pix em aberto do cliente)', origem: 'menu', detalhe: 'IA desligada: pedido de pagamento vai para o Financeiro' };
+    if (achou) return { resposta: achou.resposta, origem: 'base', detalhe: 'tema: ' + achou.tema };
+    return { resposta: (await txt('sem_ia')) + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'IA desligada e nada na base' };
+  }
+  const ctx = {
+    cliente: { primeiro_nome: 'Teste', empresa: cli.nome, perfil: contato.perfil, status: cli.status, vencimento_dia: cli.vencimento_dia, tem_manual_gravacao: false, tem_drive: false, tem_onboarding: false },
+    plano: await planoDoCliente(cli), base: kbParaIA(base), excecoes: null,
+    financeiro: contato.perfil === 'responsavel' && FINANCEIRO.test(t) ? { em_aberto: [] } : null,
+    dentro_horario: true, agora: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), avisos: (await avisosAtivos()).map((a) => a.texto),
+    historico: [], mensagem_atual: t,
+  };
+  const r = await responderIA(ctx);
+  if (!r.ok) return { resposta: (await txt('sem_ia')) + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'IA indisponível (' + r.motivo + ')' };
+  const acao = r.acao && r.acao !== 'nenhuma' ? ' · ação: ' + r.acao + (r.motivo_handoff ? ' (' + String(r.motivo_handoff).slice(0, 80) + ')' : '') : '';
+  return { resposta: (r.mensagens || []).map(limparSaida).filter(Boolean).join('\n\n'), origem: 'IA', detalhe: (achou ? 'base: ' + achou.tema : 'sem tema da base') + acao };
 }

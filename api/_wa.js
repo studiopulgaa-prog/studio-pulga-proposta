@@ -80,6 +80,9 @@ export async function enviar(para, tipo, payload, { origem = 'sistema', conversa
 const corta = (s, n) => String(s == null ? '' : s).slice(0, n);
 export const texto = (para, corpo, op) => enviar(para, 'text', { body: corta(corpo, 4000), preview_url: true }, op);
 
+// imagem por link público (https), com legenda
+export const imagem = (para, link, legenda, op) => enviar(para, 'image', { link, caption: legenda ? corta(legenda, 1024) : undefined }, op);
+
 // lista interativa (menu). itens: [{id, titulo, descricao?}] (máx. 10)
 export const lista = (para, { corpo, botao = 'ver opções', itens, cabecalho, rodape }, op) => enviar(para, 'interactive', {
   type: 'list',

@@ -377,3 +377,8 @@ button.os-pend-m:hover b{text-decoration:underline;}
 .fu-l .lst-as{gap:6px}
 @media (min-width:900px){.lst-i.dupla.fu-l{flex-wrap:nowrap;min-height:56px;padding:6px 14px}.lst-i.dupla.fu-l .lst-tx{flex:1 1 auto}.lst-i.dupla.fu-l .lst-as{width:auto;padding-left:0;flex:0 0 auto}}
 .lst-i.dupla.fu-l .lst-as{padding-left:0}
+
+/* Ajustes › Testar o bot (parte 5) */
+.os-tb td{vertical-align:top}
+.os-tb-r{white-space:pre-wrap;max-width:560px}
+.os-tb-d{display:block;margin-top:4px;font-size:12px;opacity:.65}
