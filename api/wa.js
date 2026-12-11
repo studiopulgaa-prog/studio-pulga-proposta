@@ -20,6 +20,7 @@ import { TEMPLATES, templateParaMeta, MANUAL_IA_PADRAO, MENU_PADRAO, HORARIO_PAD
 import { emailValido } from './_resend.js';
 import * as CS from './_clicksign.js';
 import * as PL from './_planos.js';
+import * as NV from './_novo.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -123,12 +124,12 @@ function validarFicha(c, o) {
   if (c.valor_mensal !== undefined) { const v = c.valor_mensal === '' || c.valor_mensal == null ? null : Number(String(c.valor_mensal).replace(/\./g, '').replace(',', '.')); if (v != null && (!isFinite(v) || v < 0 || v > 1000000)) return 'valor mensal inválido'; o.valor_mensal = v; }
   return null;
 }
-function validarCliente(c, fichaNova) {
+function validarCliente(c, fichaNova, rascunho = false) {
   const o = {};
   o.nome = txt(c.nome, 120); if (!o.nome) return { erro: 'nome obrigatório' };
   o.nome_contato = txt(c.nome_contato, 80) || null;
   o.cnpj = String(c.cnpj || '').replace(/\D/g, ''); if (!cnpjValido(o.cnpj)) return { erro: 'CNPJ inválido' };
-  o.email_responsavel = txt(c.email_responsavel, 200).toLowerCase(); if (!emailValido(o.email_responsavel)) return { erro: 'e-mail do responsável é obrigatório (é para onde vai o código)' };
+  o.email_responsavel = txt(c.email_responsavel, 200).toLowerCase(); if (!emailValido(o.email_responsavel)) { if (rascunho && !o.email_responsavel) o.email_responsavel = null; else return { erro: 'e-mail do responsável é obrigatório (é para onde vai o código)' }; }
   o.asaas_customer_id = txt(c.asaas_customer_id, 40) || null; if (o.asaas_customer_id && !/^cus_[A-Za-z0-9]+$/.test(o.asaas_customer_id)) return { erro: 'ID do Asaas inválido (começa com cus_)' };
   o.vencimento_dia = c.vencimento_dia == null || c.vencimento_dia === '' ? null : Number(c.vencimento_dia); if (o.vencimento_dia != null && ![10, 20].includes(o.vencimento_dia)) return { erro: 'vencimento: dia 10 ou 20' };
   o.clausula_atraso = txt(c.clausula_atraso, 12) || null; if (o.clausula_atraso && !/^[0-9]{1,2}(\.[0-9]{1,2})?[a-z]?$/i.test(o.clausula_atraso)) return { erro: 'cláusula: ex. 5.4' };
@@ -145,7 +146,8 @@ function validarCliente(c, fichaNova) {
 // a Ju (perfil atendimento) não acessa Ajustes, Financeiro detalhado nem o cadastro (CNPJ/e-mail definem quem vê o financeiro)
 const SO_ISAQUE = new Set(['config', 'config_salvar', 'templates', 'templates_criar', 'teste_envio', 'senhas', 'senha_salvar', 'senha_remover', 'cobranca', 'regua_pular', 'regua_simular',
   'cliente_status', 'cliente_salvar', 'contato_salvar', 'contato_acao', 'asaas_buscar', 'clientes', 'financeiro', 'metas_get', 'metas_salvar',
-  'planos_regras', 'planos_regras_salvar', 'plano_definir', 'clicksign_buscar', 'cliente_confirmar', 'kb_lista', 'kb_salvar', 'kb_excluir', 'excecoes_salvar', 'contato_promover']);
+  'planos_regras', 'planos_regras_salvar', 'plano_definir', 'clicksign_buscar', 'cliente_confirmar', 'kb_lista', 'kb_salvar', 'kb_excluir', 'excecoes_salvar', 'contato_promover',
+  'cnpj_consultar', 'novo_cliente', 'novo_cliente_rascunho', 'asaas_preparar', 'asaas_criar']);
 
 async function admin(req, res, b) {
   const S = await sessao(req);
@@ -179,6 +181,51 @@ async function admin(req, res, b) {
       }
       case 'kb_salvar': return res.json(await KB.kbSalvar(u, b.item));
       // ----- equipe do cliente (aba da ficha): cadastrar colaborador já verificado, promover (só Isaque), desativar/reativar
+      // ----- cliente novo a partir da proposta fechada (parte 3)
+      case 'cnpj_consultar': return res.json(await NV.consultarCnpj(b.cnpj));
+      case 'novo_cliente_rascunho': {   // retomar o "Salvar depois" da mesma proposta
+        if (!UUID.test(String(b.proposta_id || ''))) return res.json({ ok: true, cliente: null });
+        try { return res.json({ ok: true, cliente: await um('wa_clientes', { proposta_id: b.proposta_id }, 'created_at desc') }); } catch (e) { return res.json({ ok: true, cliente: null }); }
+      }
+      case 'novo_cliente': {
+        if (!(await OS.fichaPronta())) return res.json({ ok: false, erro: 'falta rodar o SQL db/2026-12-11_ficha_cliente.sql no Supabase' });
+        const criar = b.modo === 'criar', d = { ...(b.cliente || {}) };
+        // duração em meses calcula o término (início + N meses − 1 dia)
+        const meses = parseInt(b.duracao_meses, 10);
+        if (!d.fim_contrato && dataOk(String(d.inicio_contrato || '')) && meses >= 1 && meses <= 60) { const x = new Date(d.inicio_contrato + 'T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + meses); x.setUTCDate(x.getUTCDate() - 1); d.fim_contrato = x.toISOString().slice(0, 10); }
+        d.status = criar ? 'onboarding' : 'rascunho';
+        const v = validarCliente(d, true, !criar); if (v.erro) return res.json({ ok: false, erro: v.erro });
+        if (criar && !v.dados.inicio_contrato) return res.json({ ok: false, erro: 'informe o início do contrato' });
+        const set = { ...v.dados, updated_at: agoraIso() };
+        if (UUID.test(String(b.proposta_id || ''))) set.proposta_id = b.proposta_id;
+        if (['v1', 'p1', 'p2', 'p3'].includes(b.plano)) Object.assign(set, { plano: b.plano, plano_status: 'confirmado', plano_alterado_por: u, plano_alterado_em: agoraIso() });
+        let cli = await um('wa_clientes', { cnpj: v.dados.cnpj });
+        if (cli && !(cli.status === 'rascunho' || cli.rascunho === true) && cli.id !== b.id) return res.json({ ok: false, erro: 'já existe um cliente com este CNPJ' });
+        if (b.id && UUID.test(b.id) && !cli) cli = await um('wa_clientes', { id: b.id });
+        cli = cli ? await upd('wa_clientes', { id: cli.id }, { ...set, rascunho: false }) : await ins('wa_clientes', set);
+        if (!criar) return res.json({ ok: true, cliente: cli, rascunho: true });
+        // responsável no WhatsApp (confirma pelo código na primeira conversa)
+        const tel = normTel(v.dados.telefone_responsavel);
+        if (tel) {
+          const ja = await um('wa_contatos', { telefone: tel });
+          if (!ja) await ins('wa_contatos', { cliente_id: cli.id, telefone: tel, perfil: 'responsavel', nome: v.dados.nome_responsavel || null });
+          else if (!ja.cliente_id || ja.cliente_id === cli.id) await upd('wa_contatos', { id: ja.id }, { cliente_id: cli.id, perfil: 'responsavel', nome: v.dados.nome_responsavel || ja.nome, ativo: true });
+        }
+        const pend = await NV.criarPendencias(cli.id);
+        await OS.notaAdd(u, cli.id, 'Cliente criado a partir da proposta fechada.' + (pend ? '' : ' (checklist indisponível: falta o SQL da parte 3)')).catch(() => null);
+        return res.json({ ok: true, cliente: cli, pendencias: pend, aviso: pend ? null : 'Cliente criado. Para o checklist de cadastro, rode o SQL db/2026-12-11_novo_cliente.sql.' });
+      }
+      case 'pend_marcar': return res.json(await NV.pendMarcar(u, b.cliente_id, b.tipo, b.feito !== false));
+      case 'pend_abertas': return res.json(await NV.pendenciasAbertas());
+      case 'asaas_preparar': if (!UUID.test(String(b.id || ''))) return res.json({ ok: false, erro: 'id' }); return res.json(await NV.asaasPreparar(b.id, hojeBR()));
+      case 'asaas_criar': {
+        if (b.confirmar !== true) return res.json({ ok: false, erro: 'confirme na tela antes de criar' });   // nada é criado sem o clique de confirmação
+        if (!UUID.test(String(b.id || ''))) return res.json({ ok: false, erro: 'id' });
+        const r = await NV.asaasCriar(u, b.id, hojeBR());
+        if (r.ok) await OS.notaAdd(u, b.id, `Asaas: ${r.assinatura_nova ? 'cliente e assinatura criados' : 'assinatura já existia e foi vinculada'} (${r.assinatura_id}).`).catch(() => null);
+        return res.json(r);
+      }
+      case 'onb_senha_temp': if (!UUID.test(String(b.id || ''))) return res.json({ ok: false, erro: 'id' }); return res.json(await NV.senhaTemporaria(b.id));
       case 'equipe_salvar': {
         if (!UUID.test(String(b.cliente_id || ''))) return res.json({ ok: false, erro: 'cliente' });
         const cli = await um('wa_clientes', { id: b.cliente_id }); if (!cli) return res.json({ ok: false, erro: 'cliente não encontrado' });
@@ -392,7 +439,7 @@ async function admin(req, res, b) {
         await upd('wa_clientes', { id: b.id }, { status: b.status, pausado_por_regua: false, updated_at: agoraIso() }); return res.json({ ok: true });
       }
       case 'regua_simular': return res.json(await rodarRegua({ simularSomente: true }));
-      case 'senhas': return res.json({ ok: true, lista: (await get('onboarding_senhas', {}, 'nicho asc', 200)) || [] });
+      case 'senhas': return res.json({ ok: true, lista: ((await get('onboarding_senhas', {}, 'nicho asc', 500)) || []).filter((x) => !x.cliente_id) });
       case 'senha_salvar': {
         const s = b.senha || {}; const o = { nicho: txt(s.nicho, 60), senha: txt(s.senha, 60), url_formulario: txt(s.url_formulario, 300) || null, observacao: txt(s.observacao, 200) || null, ativo: s.ativo !== false };
         if (!o.nicho || !o.senha) return res.json({ ok: false, erro: 'nicho e senha são obrigatórios' });

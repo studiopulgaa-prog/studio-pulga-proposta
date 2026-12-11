@@ -499,6 +499,8 @@
         if (!(r && r.ok)) return histMsg('Não foi possível: ' + erroTxt2(r), true);
         p.follow = r.status === 'aguardando' ? null : r.status; p.follow_em = new Date().toISOString(); if (r.expira_em) p.expira_em = r.expira_em;
         delete EV[p.id];
+        // Fechou: abre o painel "Novo cliente" já preenchido com a proposta (Studio OS, só o Isaque)
+        if (status === 'fechou' && window.osNovoCliente) window.osNovoCliente({id: p.id, cliente: p.cliente, nicho: p.nicho, email: p.email, whatsapp: p.whatsapp, escolha: escolha(p), valor: valorEsc(p), tipo: tipoP(p)});
         var msg = FOLLOW_N[status] + ' — salvo' + (r.nota ? ' (' + r.nota + ')' : '') + '.';
         return carregarHistorico().then(function () {
           histMsg(msg); if (DET_ID === p.id) carregaEventos(p.id);

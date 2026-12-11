@@ -1,5 +1,6 @@
 // api/_asaas.js — leitura de cobranças no Asaas. Não é uma rota. A chave vem SOMENTE de ASAAS_API_KEY (Vercel).
-// Só LEITURA: este sistema não cria, altera nem cancela cobranças no Asaas.
+// Leitura de cobranças. A ÚNICA escrita é "Criar no Asaas" do cliente novo (cliente + assinatura mensal),
+// e só depois do clique de confirmação na tela (api/wa.js › asaas_criar). Nada é alterado nem cancelado.
 const BASE = process.env.ASAAS_BASE_URL || 'https://api.asaas.com/v3';
 export const asaasConfigurado = () => !!process.env.ASAAS_API_KEY;
 
@@ -12,6 +13,31 @@ async function api(caminho) {
     if (!r.ok) return { ok: false, status: r.status, erro: (j && j.errors && j.errors[0] && j.errors[0].description) || 'HTTP ' + r.status };
     return { ok: true, dados: j };
   } catch (e) { return { ok: false, erro: e && e.name === 'AbortError' ? 'tempo esgotado' : 'rede' }; } finally { clearTimeout(t); }
+}
+
+async function escrever(caminho, corpo) {
+  if (!asaasConfigurado()) return { ok: false, erro: 'falta ASAAS_API_KEY' };
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const r = await fetch(BASE + caminho, { method: 'POST', signal: ctrl.signal, headers: { access_token: process.env.ASAAS_API_KEY, 'User-Agent': 'studio-pulga-atendimento', 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, status: r.status, erro: (j && j.errors && j.errors[0] && j.errors[0].description) || 'HTTP ' + r.status };
+    return { ok: true, dados: j };
+  } catch (e) { return { ok: false, erro: e && e.name === 'AbortError' ? 'tempo esgotado (confira no Asaas antes de tentar de novo)' : 'rede' }; } finally { clearTimeout(t); }
+}
+// cliente novo: cpfCnpj, nome, e-mail, celular e referência = id do cliente no Studio OS
+export async function criarClienteAsaas({ nome, cnpj, email, celular, referencia }) {
+  const r = await escrever('/customers', { name: nome, cpfCnpj: cnpj, email: email || undefined, mobilePhone: celular || undefined, externalReference: referencia || undefined, notificationDisabled: false });
+  return r.ok ? { ok: true, id: r.dados.id } : r;
+}
+export async function assinaturasAtivas(customerId) {
+  const r = await api('/subscriptions?customer=' + encodeURIComponent(customerId) + '&status=ACTIVE&limit=10');
+  return r.ok ? { ok: true, lista: (r.dados.data || []).filter((x) => !x.deleted).map((x) => ({ id: x.id, valor: x.value, proximo: x.nextDueDate })) } : r;
+}
+// assinatura mensal: o cliente escolhe boleto ou Pix (UNDEFINED)
+export async function criarAssinatura({ customerId, valor, primeiroVencimento, descricao, referencia }) {
+  const r = await escrever('/subscriptions', { customer: customerId, billingType: 'UNDEFINED', value: valor, nextDueDate: primeiroVencimento, cycle: 'MONTHLY', description: descricao, externalReference: referencia || undefined });
+  return r.ok ? { ok: true, id: r.dados.id } : r;
 }
 
 export async function clientePorCnpj(cnpj) {

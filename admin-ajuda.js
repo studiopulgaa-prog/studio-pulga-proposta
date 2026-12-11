@@ -53,6 +53,7 @@
           'Toque em um número para ir direto para a tela dele.']},
         {t: 'Usar as filas', passos: [
           I('**Pendências de cadastro e plano** (só aparece quando há algo): "Confirme o plano de …", cliente criado como rascunho pelo contrato da Clicksign, pedido fora do plano e dúvida sobre o plano vindos do bot. Toque no texto para abrir a ficha (ou a conversa) e em **Resolvido** quando terminar.'),
+          '**Pendências de cadastro** (só aparece quando há algo): clientes novos com itens do checklist em aberto (Asaas, Conta Azul, Clicksign, onboarding, grupo/Trello). Toque para abrir a ficha.',
           '**Precisam de resposta**: conversas esperando a equipe, com o tempo de espera. Toque para abrir a conversa.',
           I('**Cobranças**: vence hoje, atrasadas, aviso de pausa enviado (D+5) e clientes pausados. Toque para abrir a ficha do cliente.'),
           '**Propostas quentes**: abriram 2 vezes ou mais nos últimos 14 dias sem decidir, ou vencem hoje/amanhã. Toque para abrir a proposta.',
@@ -173,6 +174,7 @@
           '**E-mail** envia (ou reenvia) a proposta por e-mail. Só funciona com e-mail cadastrado e proposta ativa.']},
         {t: 'Mudar a situação', passos: [
           'Em **Situação**, escolha **Aguardando**, **Ainda não decidiu**, **Escolheu**, **Fechou** ou **Perdido**. Embaixo aparece o que isso faz com os lembretes por e-mail.',
+          I('Ao marcar **Fechou** (aqui ou no Follow-up), abre o painel **Novo cliente** já preenchido com a proposta. Veja "Cliente novo (proposta fechada)" em Clientes.'),
           '**Marcar "Em conversa"** coloca a proposta na coluna Em conversa do funil (**Tirar de "Em conversa"** desfaz).',
           'Em **Gerenciar**: **Renovar validade** (ou **Reativar validade**/**Reativar proposta**) pede quantos dias; **Duplicar** cria uma nova a partir desta; **Pausar e-mails desta proposta**/**Retomar e-mails desta proposta**; **Nicho e cliente mulher** (ou **Confirmar nicho**) decide os e-mails de datas especiais.']},
         {t: 'Lixeira: ver e restaurar', passos: [
@@ -245,6 +247,20 @@
           {t: 'Para cadastrar a pasta do Drive, peça ao Isaque.', p: 'ju'}]},
         {t: 'Sugerir resposta', passos: [
           'Toque em **Sugerir resposta** no topo da ficha: abre o mesmo painel do Atendimento, já com este cliente (veja o tópico Atendimento).']},
+        {t: 'Cliente novo (proposta fechada)', p: 'isaque', passos: [
+          'Marque **Fechou** na proposta. Abre o painel **Novo cliente** com empresa, nicho, plano, valor, e-mail e WhatsApp da proposta.',
+          'Confira **Plano** (V1, 01, 02, 03 ou Outro), **Valor mensal (R$)**, **Vencimento** (dia 10 ou 20), **Início** e **Duração (meses)** (o término é calculado).',
+          'Digite o **CNPJ** e toque em **Buscar CNPJ**: preenche **Razão social**, **Nome fantasia** e **Endereço** com os dados da Receita.',
+          'Complete **Nome do responsável**, **E-mail do responsável**, **WhatsApp do responsável**, **E-mail financeiro** e **Instagram**.',
+          '**Salvar depois** guarda como rascunho (na ficha aparece **Continuar cadastro**). **Criar cliente** cria com situação **Onboarding**, liga à proposta, cadastra o responsável no WhatsApp e abre a ficha.']},
+        {t: 'Checklist do cliente novo', passos: [
+          'Na ficha, em **Pendências de cadastro**: Cadastrar cliente e assinatura no Asaas; Cadastrar contrato no Conta Azul; Enviar contrato na Clicksign; Enviar onboarding; Criar grupo/Trello.',
+          'Toque em **Feito** quando terminar (fica registrado quem e quando). **Desfazer** reabre.',
+          I('**Criar no Asaas** mostra uma tela de confirmação (cliente, CNPJ, valor, vencimento, início e 1º vencimento). Só cria o cliente e a assinatura mensal depois de **Confirmar e criar no Asaas**. Se o CNPJ já existir no Asaas, usa o mesmo cliente.'),
+          I('O Conta Azul continua manual: cadastre lá e toque em **Feito**.'),
+          {t: 'Os itens do Asaas e do Conta Azul são marcados pelo Isaque.', p: 'ju'},
+          'Quando o contrato assinado chega da Clicksign, o item **Enviar contrato na Clicksign** é marcado sozinho e o início/término são preenchidos se estiverem vazios.',
+          '**Copiar mensagem para o cliente** (no item Enviar onboarding) gera uma senha temporária de 6 caracteres, válida por 7 dias e 1 uso, e copia a mensagem com link + senha + validade. Gerar de novo desativa a anterior não usada. As senhas fixas por nicho continuam valendo.']},
         {t: 'Cliente criado pelo contrato (rascunho)', p: 'isaque', passos: [
           'Contrato assinado com um CNPJ que não está cadastrado cria o cliente como **Rascunho**, com um alerta no Início.',
           'Abra a ficha, toque em **Editar cadastro** e confira **E-mail do responsável**, Asaas e números.',
@@ -368,7 +384,8 @@
         {t: 'Senhas do onboarding', passos: [
           'Em **WhatsApp e onboarding**, escolha **Senhas do onboarding**.',
           '**+ Nova senha** cadastra; **mostrar**, **copiar p/ cliente** (copia link + senha) e **editar** em cada linha.',
-          'No cadastro do cliente, escolha a senha em **Senha do onboarding** para o botão **Copiar senha do onboarding** funcionar na ficha.']},
+          'No cadastro do cliente, escolha a senha em **Senha do onboarding** para o botão **Copiar senha do onboarding** funcionar na ficha.',
+          'As senhas temporárias (geradas na ficha por **Copiar mensagem para o cliente**) não aparecem nesta lista.']},
         {t: 'Padrões, Pixel e zona de risco', passos: [
           'Padrões: **Planos de gestão** ou **Cardápio** › **Salvar como novo padrão** (veja Conteúdo e Cardápio).',
           '**Meta Pixel**: cole o **ID do Pixel da Meta**, **Salvar** e **Testar**. Roda só na página do cliente.',

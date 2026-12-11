@@ -358,3 +358,13 @@ button.os-pend-m:hover b{text-decoration:underline;}
 .os-li:has(.os-eq-ac){flex-wrap:wrap}
 .os-eq-ac{display:flex;gap:6px;flex-wrap:wrap;margin-left:8px}
 @media (max-width:700px){.os-eq-ac{flex-basis:100%;margin:8px 0 0}}
+
+/* novo cliente (parte 3) */
+.os-nc{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end}
+.os-nc-ac{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px}
+.os-nc-rasc{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border-radius:10px;background:#F4EADD}
+.os-ck{display:grid;gap:6px;margin-top:6px}
+.os-ck-i{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid rgba(110,44,20,.15);border-radius:10px}
+.os-ck-i .g{flex:1;min-width:180px;display:grid}
+.os-ck-i .g span{font-size:12px;opacity:.7}
+.os-ck-i.ok .g b{text-decoration:line-through;opacity:.6}

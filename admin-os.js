@@ -186,6 +186,7 @@
     var c1 = E('div'), c2 = E('div'); g.appendChild(c1); g.appendChild(c2);
     var bloco = function (id, t) { var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, t)); var sp = E('span', null, ''); sp.id = id + 'N'; hd.appendChild(sp); c1.appendChild(hd); var b = E('div'); b.id = id; c1.appendChild(b); sk(b, 2); return b; };
     if (EU() === 'isaque') bloco('osPend', 'Pendências de cadastro e plano');
+    bloco('osPendCad', 'Pendências de cadastro');
     bloco('osResp', 'Precisam de resposta');
     if (EU() === 'isaque') bloco('osCob', 'Cobranças');
     bloco('osQuentes', 'Propostas quentes');
@@ -196,6 +197,7 @@
     Promise.all([wa('inicio'), carregaPropostas(), adm('atividades', {limite: 20}).catch(function () { return {ok: false}; })]).then(function (rs) {
       INI.d = rs[0]; desenhaInicio(rs[0], rs[1], rs[2] && rs[2].ok ? rs[2].lista : []);
     });
+    wa('pend_abertas').then(desenhaPendCad);
   }
   function lista5(box, itens, desenha, verTodos, vazioT) {
     limpa(box); var L = E('div', 'os-list'); box.appendChild(L);
@@ -1084,6 +1086,132 @@
     if (entrou) entrou();
     if (m) osFicha(m[1]); else if (/^#(financeiro|fin)$/.test(location.hash) && EU() === 'isaque') irPara('fin'); else if (location.hash === '#atend') irPara('atend');
   };
+
+  // ===== PARTE 3: cliente novo a partir da proposta fechada =====
+  function copiarTxt(t, ok) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { msg(ok); }, function () { prompt('Copie:', t); }); }
+  function painel(titulo) {
+    var f = E('div', 'os-dr-fundo'), dr = E('div', 'os-dr'); dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true'); dr.setAttribute('aria-label', titulo);
+    var hd = E('div', 'os-dr-hd'); hd.appendChild(E('b', null, titulo)); dr.appendChild(hd);
+    var bd = E('div', 'os-dr-bd'); dr.appendChild(bd);
+    document.body.appendChild(f); document.body.appendChild(dr); requestAnimationFrame(function () { f.classList.add('on'); dr.classList.add('on'); });
+    var esc = function (e) { if (e.key === 'Escape') fecha(); }; document.addEventListener('keydown', esc); f.addEventListener('click', fecha);
+    function fecha() { document.removeEventListener('keydown', esc); dr.remove(); f.remove(); }
+    hd.appendChild(BI('os-btn sm', 'x', 'Fechar', fecha));
+    return {bd: bd, fecha: fecha};
+  }
+  var PLANO_OP = [['v1', 'Plano V1 (de entrada)'], ['p1', 'Plano 01'], ['p2', 'Plano 02'], ['p3', 'Plano 03 (Completo)'], ['outro', 'Outro']];
+  function planoDaProposta(p) {
+    var e = String(p.escolha || ''); if (p.tipo === 'cardapio' || /entrada|v1/i.test(e)) return 'v1';
+    var m = /(?:plano|p)\s*0?([123])\b/i.exec(e); return m ? 'p' + m[1] : '';
+  }
+  // abre o painel "Novo cliente" (só o Isaque). p = proposta (ou null para um rascunho já salvo: k = cliente)
+  window.osNovoCliente = function (p, k) {
+    if (EU() !== 'isaque') return;
+    var P = painel('Novo cliente'), bd = P.bd; sk(bd, 6);
+    var base = k ? Promise.resolve({ok: true, cliente: k}) : wa('novo_cliente_rascunho', {proposta_id: p && p.id});
+    base.then(function (r) { limpa(bd); form(r && r.ok ? r.cliente : null); });
+    function form(rasc) {
+      var x = rasc || {}, pre = p || {};
+      bd.appendChild(E('p', 'os-eq-p', rasc ? 'Continuando o rascunho salvo.' : 'Preenchido a partir da proposta. Confira e complete.'));
+      var g = E('div', 'os-nc'); bd.appendChild(g); var F = {};
+      var cpo = function (k2, rot, tipo, val, op) {
+        var l = E('label', 'os-eq-l'); l.appendChild(E('span', null, rot)); var i;
+        if (op) { i = E('select', 'inp'); op.forEach(function (o) { var e = E('option', null, o[1]); e.value = o[0]; i.appendChild(e); }); }
+        else { i = E('input', 'inp'); i.type = tipo || 'text'; }
+        if (val != null && val !== '') i.value = String(val); l.appendChild(i); g.appendChild(l); F[k2] = i; return i;
+      };
+      var valorPre = x.valor_mensal != null ? String(x.valor_mensal).replace('.', ',') : String(pre.valor || '').replace(/[^\d,.]/g, '');
+      cpo('nome', 'Empresa', 'text', x.nome || pre.cliente);
+      cpo('nicho', 'Nicho', null, x.nicho || ({arquiteto: 'arquiteto', loja: 'loja'}[pre.nicho] || ''), [['', '—'], ['arquiteto', 'Arquiteto'], ['loja', 'Loja'], ['construtora', 'Construtora'], ['planejados', 'Planejados'], ['automacao', 'Automação'], ['revestimento', 'Revestimento'], ['materiais', 'Materiais de construção'], ['outro', 'Outro']]);
+      cpo('plano', 'Plano', null, x.plano || planoDaProposta(pre) || 'outro', PLANO_OP);
+      cpo('valor_mensal', 'Valor mensal (R$)', 'text', valorPre);
+      cpo('vencimento_dia', 'Vencimento', null, x.vencimento_dia || '', [['', '—'], ['10', 'Dia 10'], ['20', 'Dia 20']]);
+      cpo('inicio_contrato', 'Início', 'date', x.inicio_contrato || '');
+      cpo('duracao', 'Duração (meses)', 'number', x.fim_contrato ? '' : '12'); F.duracao.min = 1; F.duracao.max = 60;
+      var cn = cpo('cnpj', 'CNPJ', 'text', x.cnpj || ''); cn.inputMode = 'numeric';
+      var bc = B('os-btn sm', 'Buscar CNPJ', function () {
+        bc.disabled = true; bc.textContent = 'Buscando…';
+        wa('cnpj_consultar', {cnpj: cn.value}).then(function (r) {
+          bc.disabled = false; bc.textContent = 'Buscar CNPJ'; if (!r.ok) return msg(r.erro || 'não encontrado', true);
+          F.razao_social.value = r.razao_social || ''; if (!F.nome_fantasia.value) F.nome_fantasia.value = r.nome_fantasia || ''; F.endereco.value = r.endereco || '';
+          msg('Dados da Receita preenchidos' + (r.situacao && r.situacao !== 'ATIVA' ? ' (situação: ' + r.situacao + ')' : '') + '.', r.situacao && r.situacao !== 'ATIVA');
+        });
+      }); g.appendChild(bc);
+      cpo('razao_social', 'Razão social', 'text', x.razao_social || '');
+      cpo('nome_fantasia', 'Nome fantasia', 'text', x.nome_fantasia || '');
+      cpo('endereco', 'Endereço', 'text', x.endereco || '');
+      cpo('nome_responsavel', 'Nome do responsável', 'text', x.nome_responsavel || '');
+      cpo('email_responsavel', 'E-mail do responsável', 'email', x.email_responsavel || pre.email || '');
+      cpo('telefone_responsavel', 'WhatsApp do responsável', 'tel', x.telefone_responsavel || pre.whatsapp || '');
+      cpo('email_financeiro', 'E-mail financeiro', 'email', x.email_financeiro || '');
+      cpo('instagram', 'Instagram', 'text', x.instagram || '');
+      var ac = E('div', 'os-nc-ac'); bd.appendChild(ac);
+      var envia = function (modo, bt) {
+        var c = {}; ['nome', 'nicho', 'valor_mensal', 'vencimento_dia', 'inicio_contrato', 'cnpj', 'razao_social', 'nome_fantasia', 'endereco', 'nome_responsavel', 'email_responsavel', 'telefone_responsavel', 'email_financeiro', 'instagram'].forEach(function (k2) { c[k2] = F[k2].value.trim(); });
+        c.nome_contato = c.nome_responsavel; if (x.fim_contrato && !F.duracao.value) c.fim_contrato = x.fim_contrato;
+        bt.disabled = true;
+        wa('novo_cliente', {modo: modo, cliente: c, plano: F.plano.value, duracao_meses: F.duracao.value, proposta_id: (p && p.id) || x.proposta_id || null, id: x.id || null}).then(function (r) {
+          bt.disabled = false; if (!r.ok) return msg(r.erro || 'erro', true);
+          if (modo === 'rascunho') { msg('Rascunho salvo. Termine depois pela ficha ou marcando "Fechou" de novo.'); P.fecha(); return; }
+          msg(r.aviso || 'Cliente criado. Veja o checklist na ficha.'); P.fecha(); CL.d = null; osFicha(r.cliente.id);
+        });
+      };
+      var b1 = B('os-btn', 'Salvar depois', function () { envia('rascunho', b1); }); ac.appendChild(b1);
+      var b2 = BI('os-btn pri', 'plus', 'Criar cliente', function () { envia('criar', b2); }); ac.appendChild(b2);
+    }
+  };
+  var PEND_QUEM = {isaque: 'Isaque', ju: 'Ju', contrato: 'contrato da Clicksign', sistema: 'sistema'};
+  // checklist do cliente novo, no cartão da ficha
+  window.osDesenhaPendCli = function (box, r) {
+    var c = r.cliente, isa = EU() === 'isaque';
+    if (isa && c.status === 'rascunho') {
+      var rb = E('div', 'os-nc-rasc'); rb.appendChild(E('span', null, 'Cadastro em rascunho.'));
+      rb.appendChild(B('os-btn sm pri', 'Continuar cadastro', function () { wa('clientes').then(function (y) { var k = y.ok ? y.lista.filter(function (z) { return z.id === c.id; })[0] : null; if (!k) return msg('Não foi possível abrir o rascunho.', true); window.osNovoCliente(null, Object.assign({proposta_id: r.proposta_id}, k)); }); }));
+      box.appendChild(rb);
+    }
+    var L = r.pendencias; if (!L || !L.length) return;
+    box.appendChild(E('h3', null, 'Pendências de cadastro'));
+    var ul = E('div', 'os-ck'); box.appendChild(ul);
+    L.forEach(function (it) {
+      var row = E('div', 'os-ck-i' + (it.feito_em ? ' ok' : ''));
+      var t = E('div', 'g'); t.appendChild(E('b', null, it.texto));
+      if (it.feito_em) t.appendChild(E('span', null, 'Feito por ' + (PEND_QUEM[it.feito_por] || it.feito_por || '—') + ' em ' + new Date(it.feito_em).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})));
+      row.appendChild(t);
+      var ac = E('div', 'os-eq-ac');
+      if (it.tipo === 'asaas' && isa && !it.feito_em) ac.appendChild(BI('os-btn sm pri', 'money', 'Criar no Asaas', function () { confirmaAsaas(c); }));
+      if (it.tipo === 'onboarding') ac.appendChild(B('os-btn sm', 'Copiar mensagem para o cliente', function () {
+        wa('onb_senha_temp', {id: c.id}).then(function (y) { if (!y.ok) return msg(y.erro || 'erro', true); copiarTxt(y.mensagem, 'Mensagem copiada: senha ' + y.senha + ', vale até ' + y.validade + ' (1 uso).'); });
+      }));
+      var pode = isa || ['asaas', 'conta_azul'].indexOf(it.tipo) < 0;
+      if (pode) ac.appendChild(B('os-btn sm', it.feito_em ? 'Desfazer' : 'Feito', function () {
+        wa('pend_marcar', {cliente_id: c.id, tipo: it.tipo, feito: !it.feito_em}).then(function (y) { if (!y.ok) return msg(y.erro || 'erro', true); osFicha(c.id); });
+      }));
+      row.appendChild(ac); ul.appendChild(row);
+    });
+  };
+  // tela de CONFIRMAÇÃO antes de criar cliente + assinatura no Asaas
+  function confirmaAsaas(c) {
+    var P = painel('Criar no Asaas'), bd = P.bd; sk(bd, 4);
+    wa('asaas_preparar', {id: c.id}).then(function (r) {
+      limpa(bd); if (!r.ok) { erro(bd, r.erro || 'erro'); return; }
+      var k = r.confirmar;
+      bd.appendChild(E('p', 'os-eq-p', 'Confira antes de criar. Vai criar o cliente (ou usar o que já existe com este CNPJ) e uma assinatura mensal (boleto ou Pix, à escolha do cliente).'));
+      dl(bd, [['Cliente', k.cliente], ['CNPJ', String(k.cnpj).replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')], ['Plano', k.plano], ['Valor', k.valor], ['Vencimento', 'dia ' + k.vencimento_dia], ['Início', k.inicio ? new Date(k.inicio + 'T12:00:00').toLocaleDateString('pt-BR') : '—'], ['1º vencimento', new Date(k.primeiro_vencimento + 'T12:00:00').toLocaleDateString('pt-BR')], ['Já existe no Asaas', k.ja_existe_no_asaas ? k.ja_existe_no_asaas + ' (será usado)' : '']]);
+      if (k.ja_tem_assinatura) { erro(bd, 'Este cliente já tem assinatura no Asaas.'); return; }
+      var ac = E('div', 'os-nc-ac'); bd.appendChild(ac);
+      ac.appendChild(B('os-btn', 'Cancelar', P.fecha));
+      var bt = BI('os-btn pri', 'money', 'Confirmar e criar no Asaas', function () {
+        bt.disabled = true; bt.lastChild.textContent = 'Criando…';
+        wa('asaas_criar', {id: c.id, confirmar: true}).then(function (y) { if (!y.ok) { bt.disabled = false; bt.lastChild.textContent = 'Confirmar e criar no Asaas'; return msg(y.erro || 'erro', true); } msg(y.assinatura_nova ? 'Cliente e assinatura criados no Asaas.' : 'Assinatura já existia: vinculada.'); P.fecha(); osFicha(c.id); });
+      }); ac.appendChild(bt);
+    });
+  }
+  // Início: "Pendências de cadastro"
+  function desenhaPendCad(r) {
+    var bx = $('osPendCad'); if (!bx) return; var hd = bx.previousSibling, L = r && r.ok ? r.lista : [];
+    bx.style.display = L.length ? '' : 'none'; if (hd) hd.style.display = L.length ? '' : 'none'; $('osPendCadN').textContent = L.length ? String(L.length) : '';
+    lista5(bx, L, function (x) { return li(x.nome + (x.rascunho ? ' (rascunho)' : ''), 'Falta: ' + x.faltam.join(' · '), null, E('span', 'os-b al', String(x.faltam.length)), function () { osFicha(x.cliente_id); }); }, function () { irPara('clientes'); }, ['', '']);
+  }
   ['osBuscaBtn', 'osBuscaCel'].forEach(function (id) { var b = $(id); if (b) b.addEventListener('click', abreBusca); });
   window.osBusca = abreBusca;
   if (window.icoFill) icoFill($('navApp'));

@@ -157,7 +157,16 @@ export async function aplicarContrato(info, { clicksignId = null, arquivo = null
       await alerta('contrato', { cliente_id: cli.id, resumo: `o contrato novo de ${cli.nome} indica ${NOMES[info.plano]}, mas o plano estava como ${NOMES[cli.plano] || cli.plano} (escolhido à mão). confira` });
     }
     if (!cli.vencimento_dia && [10, 20].includes(info.dia_vencimento)) set.vencimento_dia = info.dia_vencimento;
+    const antes = cli;
     cli = await upd('wa_clientes', { id: cli.id }, set);
+    // cliente novo (parte 3): completa início/término se estiverem vazios e marca "Enviar contrato na Clicksign"
+    try {
+      const f = {};
+      if (!antes.inicio_contrato && info.assinado_em) f.inicio_contrato = String(info.assinado_em).slice(0, 10);
+      if (!antes.fim_contrato && info.vigencia_ate) f.fim_contrato = info.vigencia_ate;
+      if (Object.keys(f).length && 'inicio_contrato' in antes) cli = (await upd('wa_clientes', { id: cli.id }, f)) || cli;
+    } catch (e) { /* sem o SQL da ficha */ }
+    try { const NV = await import('./_novo.js'); await NV.pendMarcar('isaque', cli.id, 'clicksign', true, 'contrato', true); } catch (e) { /* sem o SQL da parte 3 */ }
   }
   if (!info.plano) await alerta('plano_a_confirmar', { cliente_id: cli && cli.id, resumo: `Confirme o plano de ${cli ? cli.nome : 'cliente novo'} (o contrato não deixou claro qual é)` });
   if (info.dia_vencimento && ![10, 20].includes(info.dia_vencimento)) await alerta('contrato', { cliente_id: cli && cli.id, resumo: `o contrato de ${cli ? cli.nome : 'cliente'} fala em vencimento no dia ${info.dia_vencimento}; o cadastro só aceita dia 10 ou 20` });
