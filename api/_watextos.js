@@ -10,11 +10,11 @@ export const WHATSAPP_SUPORTE_PADRAO = '5513974201484';   // (13) 97420-1484, "S
 export const MENU_PADRAO = {
   saudacao_cliente: 'hellouuu, {nome}! 💫 aqui é a assistente virtual do studio pulga. me conta como posso te ajudar ou escolhe uma opção:',
   saudacao_visitante: 'hellouuu! 💫 aqui é a assistente virtual do studio pulga. como posso te ajudar?',
-  pedir_cnpj: 'perfeitooo! pra sua segurança, me manda o cnpj da empresa que tem contrato com o studio (só os números já servem)',
-  cnpj_invalido: 'hmm, esse cnpj não parece certinho. confere e me manda de novo? (14 números)',
-  codigo_enviado: 'se esse cnpj estiver cadastrado, acabei de mandar um código de 6 números para o e-mail do responsável{email}. me manda o código aqui 💌 (vale por 10 minutos)',
+  pedir_cnpj: 'perfeitooo! pra sua segurança, me manda o cpf ou cnpj de quem tem contrato com o studio (só os números já servem)',
+  cnpj_invalido: 'hmm, esse documento não parece certinho. confere e me manda de novo? (11 números do cpf ou 14 do cnpj)',
+  codigo_enviado: 'se esse cpf ou cnpj estiver cadastrado, acabei de mandar um código de 6 números para o e-mail do responsável{email}. me manda o código aqui 💌 (vale por 10 minutos)',
   codigo_errado: 'esse código não confere. tenta de novo? (restam {n} tentativas)',
-  codigo_expirado: 'esse código expirou. quer que eu mande outro? é só me mandar o cnpj de novo',
+  codigo_expirado: 'esse código expirou. quer que eu mande outro? é só me mandar o cpf ou cnpj de novo',
   codigo_ok: 'prontinho, {nome}! número confirmado 🫂',
   bloqueado: 'por segurança esse número ficou bloqueado por 24h. a equipe já foi avisada e vai te chamar.',
   limite_codigos: 'já mandei vários códigos hoje. por segurança, tenta de novo amanhã ou fala com a equipe.',
@@ -33,7 +33,7 @@ export const MENU_PADRAO = {
   urgencia_ok: 'anotadinho! avisei a equipe agora mesmo 🫂',
   codigo_enviado_email: 'acabei de mandar um código de 6 números para o e-mail do responsável ({email}). me manda o código aqui 💌 (vale por 10 minutos)\n\nse não reconhece esse e-mail, fale com a equipe.',
   oferta_autorizar: 'se preferir, responda AUTORIZAR que eu peço para o responsável liberar seu número aqui pelo WhatsApp 🫂',
-  autorizacao_pedida: 'pronto! se esse cnpj estiver cadastrado, pedi para o responsável autorizar seu número 💌 assim que ele responder, te aviso por aqui.',
+  autorizacao_pedida: 'pronto! se esse cpf ou cnpj estiver cadastrado, pedi para o responsável autorizar seu número 💌 assim que ele responder, te aviso por aqui.',
   autorizacao_aguardando: 'ainda estou esperando o responsável autorizar 💌 se preferir, me manda o código de 6 números que chegou no e-mail.',
   autorizacao_limite: 'você já pediu autorização algumas vezes hoje. tenta pelo código do e-mail ou fala com a equipe 🫂',
   autorizacao_pedido_resp: 'oi{nome}! o número final {final} ({quem}) quer entrar no suporte do studio pulga como equipe da {empresa}. responda SIM para autorizar ou NÃO para recusar.',
@@ -49,7 +49,7 @@ export const MENU_PADRAO = {
   material_anotado: 'anotado, obrigada! 💫',
   material_anotado_falta: 'anotado! 💫 só falta me contar {faltam}.',
   material_fim: 'anotado, obrigada! 🫂 se lembrar do resto, é só mandar aqui.',
-  midia_nao_verificado: 'recebi! 💫 pra eu guardar seus arquivos certinho, preciso confirmar seu cadastro primeiro: toca em "Já sou cliente" e me manda o CNPJ da empresa 🫂',
+  midia_nao_verificado: 'recebi! 💫 pra eu guardar seus arquivos certinho, preciso confirmar seu cadastro primeiro: toca em "Já sou cliente" e me manda o CPF ou CNPJ do contrato 🫂',
   boas_vindas_como: 'aqui tá como a gente trabalha (diária, prazos, revisões, aprovação, envio de material e recesso) 💫 {link}',
 };
 

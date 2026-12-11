@@ -95,8 +95,8 @@
           'Quando o cliente responder, a janela abre de novo e você volta a escrever normalmente.']},
         {t: 'Como o robô atende', passos: [
           'Visitante recebe o menu **Conhecer os planos**, **Já sou cliente** e **Falar com a equipe**.',
-          'Em **Já sou cliente**, o robô pede o CNPJ. Se o CNPJ estiver cadastrado, manda um código de 6 números para o **e-mail do responsável** (vale 10 minutos). O cliente digita o código no WhatsApp e o número fica confirmado.',
-          'Quando o CNPJ existe, o robô mostra o e-mail do responsável mascarado (ex.: b****@d****.com.br) e diz "se não reconhece esse e-mail, fale com a equipe". Quando não existe, a resposta é neutra.',
+          'Em **Já sou cliente**, o robô pede o CPF ou CNPJ (aceita os dois e confere os dígitos). Se o documento estiver cadastrado, manda um código de 6 números para o **e-mail do responsável** (vale 10 minutos). O cliente digita o código no WhatsApp e o número fica confirmado.',
+          'Quando o CPF/CNPJ existe, o robô mostra o e-mail do responsável mascarado (ex.: b****@d****.com.br) e diz "se não reconhece esse e-mail, fale com a equipe". Quando não existe, a resposta é neutra.',
           'Ele também oferece responder **AUTORIZAR**: o robô pergunta ao responsável pelo WhatsApp ("O número final XXXX quer entrar no suporte como equipe da [empresa]. Responda SIM ou NÃO"). **SIM** libera o número como equipe; **NÃO** recusa. O pedido vale 24 h, no máximo 3 por dia por número. Se não der para avisar o responsável (sem responsável verificado ou fora das 24 h sem o modelo aprovado), vira alerta para a equipe liberar pela ficha.',
           I('Para o aviso ao responsável funcionar fora das 24 h, crie o modelo **autorizar_equipe** em Ajustes › WhatsApp (Modelos de mensagem).'),
           'Número da **equipe do cliente** fala de gravação, envio de material, aprovação de stories, prazos e dúvidas do plano (sem valores). Financeiro, boletos, contrato, cancelamento e dados do responsável: o robô diz que só trata com o responsável e oferece chamar a equipe do studio.',
@@ -119,7 +119,7 @@
           'Foto, vídeo ou documento que um número **Verificado** manda ao suporte vai sozinho para a pasta do Drive do cliente, em **Stories › AAAA-MM-DD**, com o nome AAAA-MM-DD_HHMM_cliente_n. Vai mesmo com a conversa assumida (aí o robô não responde).',
           'O robô agradece e pergunta só o que faltar dos 4 dados: onde foi, o que foi feito, quem é o arquiteto (e o @) e se pode marcar. As respostas vão para o **CONTEXTO.txt** da pasta do dia.',
           'Na conversa aparece um **Aviso automático** (ex.: "Smart Touch enviou 3 vídeos — já no Drive") com o link **abrir a pasta no Drive**.',
-          'Número não verificado: nada é salvo; o robô pede para tocar em **Já sou cliente** e mandar o CNPJ.',
+          'Número não verificado: nada é salvo; o robô pede para tocar em **Já sou cliente** e mandar o CPF ou CNPJ.',
           'Cliente sem pasta cadastrada: o material fica na fila e chega o alerta "Cadastre a pasta do Drive de …". Quando a pasta é cadastrada, sobe na hora. Se o Drive falhar, a rotina diária tenta de novo (até 3 vezes) e avisa a equipe se não conseguir.']},
         {t: 'Alertas', passos: [
           'Pedidos de atendimento humano, números novos, números bloqueados e etapas importantes da cobrança geram alertas.',
@@ -224,7 +224,7 @@
           'Toque na linha para abrir a ficha.']},
         {t: 'Usar a ficha', passos: [
           'Ações rápidas: **WhatsApp** (abre a conversa ou o WhatsApp do responsável), **E-mail**, **Copiar senha do onboarding** (copia o link do formulário e a senha), **Drive** e **Manual**.',
-          'No topo da **Visão geral** fica o cartão do cliente: plano, valor (só o Isaque vê), dia de vencimento, início, término (com o aviso "Vence em X dias"), status, nicho e situação no Asaas; embaixo, os **Dados cadastrais** (razão social, nome fantasia, CNPJ, endereço, Instagram, responsável, e-mail financeiro) e o botão **Contrato na Clicksign**.',
+          'No topo da **Visão geral** fica o cartão do cliente: plano, valor (só o Isaque vê), dia de vencimento, início, término (com o aviso "Vence em X dias"), status, nicho e situação no Asaas; embaixo, os **Dados cadastrais** (razão social, nome fantasia, CPF ou CNPJ, endereço, Instagram, responsável, e-mail financeiro) e o botão **Contrato na Clicksign**.',
           I('Para preencher esses dados: **Editar cadastro** › **Nicho**, **Valor mensal (R$)**, **Início do contrato**, **Término do contrato**, **Razão social**, **Nome fantasia**, **Endereço**, **Instagram**, **Nome do responsável**, **WhatsApp do responsável**, **E-mail financeiro** e **Link do contrato (Clicksign)**. Em **Situação** há também **onboarding** e **rascunho**.'),
           'Aba **Equipe do cliente**: mostra os **Responsável(is)** e a **Equipe do cliente** (nome, cargo, WhatsApp). Para cadastrar, preencha **Nome**, **Cargo** e **WhatsApp** e toque em **Adicionar à equipe**: a pessoa já entra verificada como equipe. Em cada pessoa: **Desativar**/**Reativar** (para de falar com o suporte).',
           I('Só o Isaque vê **Tornar responsável** (promove alguém da equipe) e pode desativar um responsável.'),
@@ -233,7 +233,7 @@
         {t: 'Plano e contrato (Clicksign)', passos: [
           'Na **Visão geral**, o bloco **Plano e contrato** mostra o plano, a situação (**Confirmado** ou **A confirmar**), quem alterou e quando, a data de assinatura e a vigência.',
           'É esse plano que o bot do WhatsApp usa para responder o que o cliente tem direito. Com o plano **A confirmar**, o bot só responde as regras comuns (horário, recesso, prazos e aprovação) e avisa que vai confirmar com a equipe.',
-          'Quando um contrato é assinado na Clicksign, o sistema lê o PDF e preenche sozinho: casa pelo CNPJ do contratante e grava plano, valor mensal, data de assinatura e vigência. Se não tiver certeza do plano, deixa **A confirmar** e cria o aviso "Confirme o plano de …" no Início.',
+          'Quando um contrato é assinado na Clicksign, o sistema lê o PDF e preenche sozinho: casa pelo CNPJ do contratante (contrato de pessoa física, com CPF, não é lido: cadastre à mão) e grava plano, valor mensal, data de assinatura e vigência. Se não tiver certeza do plano, deixa **A confirmar** e cria o aviso "Confirme o plano de …" no Início.',
           I('Para trocar o plano à mão: escolha em **Plano (escolha manual)** e toque em **Salvar plano**. Fica registrado quem alterou e uma anotação na ficha. Escolher **A confirmar** tira o plano do bot.'),
           I('**Buscar contrato na Clicksign**: procura nos contratos já assinados (pelo nome e pelo e-mail do responsável), lê o PDF e importa se o CNPJ bater. Pode levar até 1 minuto. O cliente precisa ter CNPJ cadastrado.'),
           I('O **Valor mensal (contrato)** e o trecho lido do contrato só aparecem para o Isaque.'),
@@ -252,13 +252,13 @@
         {t: 'Cliente novo (proposta fechada)', p: 'isaque', passos: [
           'Marque **Fechou** na proposta. Abre o painel **Novo cliente** com empresa, nicho, plano, valor, e-mail e WhatsApp da proposta.',
           'Confira **Plano** (V1, 01, 02, 03 ou Outro), **Valor mensal (R$)**, **Vencimento** (dia 10 ou 20), **Início** e **Duração (meses)** (o término é calculado).',
-          'Digite o **CNPJ** e toque em **Buscar CNPJ**: preenche **Razão social**, **Nome fantasia** e **Endereço** com os dados da Receita.',
+          'Digite o **CPF ou CNPJ** (a máscara se ajusta sozinha). Com CNPJ, toque em **Buscar CNPJ**: preenche **Razão social**, **Nome fantasia** e **Endereço** com os dados da Receita. Com CPF, o botão fica desligado: preencha à mão.',
           'Complete **Nome do responsável**, **E-mail do responsável**, **WhatsApp do responsável**, **E-mail financeiro** e **Instagram**.',
           '**Salvar depois** guarda como rascunho (na ficha aparece **Continuar cadastro**). **Criar cliente** cria com situação **Onboarding**, liga à proposta, cadastra o responsável no WhatsApp e abre a ficha.']},
         {t: 'Checklist do cliente novo', passos: [
           'Na ficha, em **Pendências de cadastro**: Cadastrar cliente e assinatura no Asaas; Cadastrar contrato no Conta Azul; Enviar contrato na Clicksign; Enviar onboarding; Criar grupo/Trello.',
           'Toque em **Feito** quando terminar (fica registrado quem e quando). **Desfazer** reabre.',
-          I('**Criar no Asaas** mostra uma tela de confirmação (cliente, CNPJ, valor, vencimento, início e 1º vencimento). Só cria o cliente e a assinatura mensal depois de **Confirmar e criar no Asaas**. Se o CNPJ já existir no Asaas, usa o mesmo cliente.'),
+          I('**Criar no Asaas** mostra uma tela de confirmação (cliente, CPF/CNPJ, valor, vencimento, início e 1º vencimento). Só cria o cliente e a assinatura mensal depois de **Confirmar e criar no Asaas**. Se o CNPJ já existir no Asaas, usa o mesmo cliente.'),
           I('O Conta Azul continua manual: cadastre lá e toque em **Feito**.'),
           {t: 'Os itens do Asaas e do Conta Azul são marcados pelo Isaque.', p: 'ju'},
           'Quando o contrato assinado chega da Clicksign, o item **Enviar contrato na Clicksign** é marcado sozinho e o início/término são preenchidos se estiverem vazios.',
@@ -266,11 +266,11 @@
         {t: 'Cliente criado pelo contrato (rascunho)', p: 'isaque', passos: [
           'Contrato assinado com um CNPJ que não está cadastrado cria o cliente como **Rascunho**, com um alerta no Início.',
           'Abra a ficha, toque em **Editar cadastro** e confira **E-mail do responsável**, Asaas e números.',
-          'Toque em **Confirmar cadastro** (no aviso amarelo da ficha). Enquanto for rascunho, o bot não atende esse CNPJ.']},
+          'Toque em **Confirmar cadastro** (no aviso amarelo da ficha). Enquanto for rascunho, o bot não atende esse CPF/CNPJ.']},
         {t: 'Cadastrar cliente', p: 'isaque', passos: [
           'Toque em **Novo cliente**.',
-          'Preencha **Empresa**, **Contato principal**, **CNPJ** (só números) e **E-mail do responsável**. Os três (empresa, CNPJ e e-mail) são obrigatórios: é para esse e-mail que vai o código do WhatsApp.',
-          'Toque em **Buscar no Asaas pelo CNPJ**: o campo **Cliente no Asaas** (cus_…) é preenchido sozinho. Se houver mais de um cliente com o mesmo CNPJ no Asaas, ele mostra os IDs para você colar o certo.',
+          'Preencha **Empresa**, **Contato principal**, **CPF ou CNPJ** (pessoa física ou empresa; a máscara se ajusta sozinha) e **E-mail do responsável**. Os três (empresa, CPF/CNPJ e e-mail) são obrigatórios: é para esse e-mail que vai o código do WhatsApp.',
+          'Toque em **Buscar no Asaas pelo CPF/CNPJ**: o campo **Cliente no Asaas** (cus_…) é preenchido sozinho. Se houver mais de um cliente com o mesmo CPF/CNPJ no Asaas, ele mostra os IDs para você colar o certo.',
           'Escolha **Vencimento** (dia 10 ou dia 20) e a **Cláusula de atraso no contrato** (ex.: 5.4; aparece no aviso de pausa).',
           '**Pausa automática no 6º dia**: "sim (padrão do contrato)" pausa os serviços sozinho no 6º dia de atraso; "não pausar automaticamente" só avisa a equipe.',
           'Preencha os links: **Manual de gravação (link)**, **Pasta do Drive (link)** (o link da pasta do cliente no Drive; é para lá que vai o material enviado ao suporte), **Formulário de onboarding (link)** e escolha a **Senha do onboarding**.',
@@ -278,7 +278,7 @@
         {t: 'Adicionar números de WhatsApp', p: 'isaque', passos: [
           'Depois de salvar, aparece **Números de WhatsApp** (para cliente que já existe: ficha › **Editar cadastro**).',
           'Preencha **Telefone**, **Nome** e **Perfil** (**Responsável** ou **Equipe**) e toque em **Adicionar número**.',
-          'O número só fica confirmado depois que a pessoa manda o CNPJ e o código no WhatsApp. Até lá aparece "aguardando confirmação".',
+          'O número só fica confirmado depois que a pessoa manda o CPF ou CNPJ e o código no WhatsApp. Até lá aparece "aguardando confirmação".',
           'Para trocar o perfil depois, mude o **Perfil** na linha do número. Número bloqueado tem o botão **desbloquear**; **remover** tira o número do cliente.']}
       ],
       dicas: ['Cliente **Encerrado** não recebe o código do WhatsApp nem a cobrança automática.',
@@ -301,7 +301,7 @@
           'Quando o pagamento cai no Asaas, o cliente pausado pela régua volta sozinho para ativo (se não tiver outra cobrança atrasada).']},
         {t: 'Cobrança "(sem vínculo)"', passos: [
           'Significa que a cobrança existe no Asaas, mas o cliente dela não está ligado a nenhum cadastro em Clientes. Sem vínculo, a régua do WhatsApp não manda nada para ele e a linha não abre ficha.',
-          'Para resolver: vá em **Clientes**, abra o cliente (ou **Novo cliente**), toque em **Editar cadastro** › **Buscar no Asaas pelo CNPJ** (ou cole o ID cus_… em **Cliente no Asaas**) e **Salvar cliente**.',
+          'Para resolver: vá em **Clientes**, abra o cliente (ou **Novo cliente**), toque em **Editar cadastro** › **Buscar no Asaas pelo CPF/CNPJ** (ou cole o ID cus_… em **Cliente no Asaas**) e **Salvar cliente**.',
           'Volte ao Financeiro: a linha passa a mostrar o nome do cliente.']}
       ],
       dicas: ['Os avisos de cobrança vão só para números **Responsável** já confirmados. Sem responsável confirmado, só o e-mail do Asaas vai, e a equipe é avisada nas etapas D+5 e D+6.'],
@@ -431,10 +431,10 @@
           I('Com o WhatsApp em modo simulação, nada sai de verdade. Em Ajustes › Atendimento, **Variáveis no Vercel** mostra WHATSAPP_ATIVO e IA_ATIVA.')]},
         {t: 'O cliente diz que não recebeu o código', passos: [
           'O código vai para o **E-mail do responsável** do cadastro, não para o WhatsApp. Peça para olhar o spam.',
-          I('Confira no cadastro (ficha › aba **Visão geral**) se o CNPJ e o **E-mail do responsável** estão certos.'),
-          {t: 'Peça ao Isaque para conferir o CNPJ e o e-mail do responsável no cadastro.', p: 'ju'},
-          'O robô responde igual mesmo quando o CNPJ não está cadastrado: a mensagem não quer dizer que o código foi enviado.',
-          'O código vale 10 minutos; depois disso, o cliente manda o CNPJ de novo. São no máximo 3 códigos por dia.',
+          I('Confira no cadastro (ficha › aba **Visão geral**) se o CPF/CNPJ e o **E-mail do responsável** estão certos.'),
+          {t: 'Peça ao Isaque para conferir o CPF/CNPJ e o e-mail do responsável no cadastro.', p: 'ju'},
+          'O robô responde igual mesmo quando o CPF/CNPJ não está cadastrado: a mensagem não quer dizer que o código foi enviado.',
+          'O código vale 10 minutos; depois disso, o cliente manda o CPF ou CNPJ de novo. São no máximo 3 códigos por dia.',
           'Cliente com situação **encerrado** não recebe código.',
           'Se não der certo, assuma a conversa e resolva com o cliente.']},
         {t: 'A notificação não chega', passos: [
@@ -444,7 +444,7 @@
           'Lembre: conversa com o robô não avisa, a menos que **Notificar todas as mensagens** esteja ligado em Ajustes.']},
         {t: 'Cobrança aparece como "(sem vínculo)"', passos: [
           'A cobrança está no Asaas mas o cliente não está ligado a um cadastro.',
-          I('Clientes › abra ou crie o cliente › **Editar cadastro** › **Buscar no Asaas pelo CNPJ** › **Salvar cliente**.'),
+          I('Clientes › abra ou crie o cliente › **Editar cadastro** › **Buscar no Asaas pelo CPF/CNPJ** › **Salvar cliente**.'),
           {t: 'Avise o Isaque: ele liga o cliente ao Asaas no cadastro.', p: 'ju'}]},
         {t: 'Aparece "Falta rodar o SQL do Studio OS"', passos: [
           'Algumas funções (anotações, comentário interno, Resolver, Em conversa, notificações) precisam do arquivo db/2026-11-26_studio_os.sql rodado no Supabase.',

@@ -1,6 +1,17 @@
 // admin-os.js — Studio OS: menu (sidebar/barra inferior + "Mais"), busca global (Ctrl/Cmd+K), Início (painel do dia),
 // Comercial (funil kanban + tabela), Clientes (tabela + ficha), Financeiro e partes novas de Ajustes.
 // Dados do servidor entram na tela SOMENTE por textContent. Ações passam por /api/admin (adm) e /api/admin/wa (sessão).
+// CPF (11) ou CNPJ (14): máscara, nome do documento e campo com máscara enquanto digita (só números vão ao servidor)
+window.spDoc = window.spDoc || (function () {
+  var dig = function (v) { return String(v == null ? '' : v).replace(/\D/g, '').slice(0, 14); };
+  var junta = function (d, cortes, seps) { var o = '', a = 0; cortes.forEach(function (c, i) { if (d.length > a) o += (i ? seps[i - 1] : '') + d.slice(a, c); a = c; }); return o; };
+  var fmt = function (v) { var d = dig(v); return d.length <= 11 ? junta(d, [3, 6, 9, 11], ['.', '.', '-']) : junta(d, [2, 5, 8, 12, 14], ['.', '.', '/', '-']); };
+  var tipo = function (v) { var n = dig(v).length; return n === 11 ? 'CPF' : n === 14 ? 'CNPJ' : 'CPF/CNPJ'; };
+  var mascarar = function (i) { i.inputMode = 'numeric'; i.maxLength = 18; i.autocomplete = 'off'; i.value = fmt(i.value); i.addEventListener('input', function () { i.value = fmt(i.value); }); return i; };
+  // versão escondida para listas: CPF ***.456.***-** · CNPJ 12.***.***/0001-**
+  var oculto = function (v) { var d = dig(v); return d.length === 11 ? 'CPF ***.' + d.slice(3, 6) + '.***-**' : d.length === 14 ? 'CNPJ ' + d.slice(0, 2) + '.***.***/' + d.slice(8, 12) + '-**' : ''; };
+  return {dig: dig, fmt: fmt, tipo: tipo, mascarar: mascarar, oculto: oculto};
+})();
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
@@ -469,7 +480,7 @@
     if (r.erro_asaas) erro(w, 'Situação financeira indisponível (Asaas: ' + r.erro_asaas + ').');
     var nq = norm(CL.q), L = r.lista.filter(F[CL.f]).filter(function (c) { return !nq || norm(c.nome + ' ' + c.contato).indexOf(nq) > -1; });
     L.sort(CL.ord === 'termino' ? function (a, b) { return (a.termino ? 0 : 1) - (b.termino ? 0 : 1) || String(a.termino || '').localeCompare(String(b.termino || '')) || a.nome.localeCompare(b.nome); } : function (a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); });
-    if (!r.lista.length) { vazio(w, 'Nenhum cliente cadastrado ainda.', EU() === 'isaque' ? 'Use "Novo cliente" para cadastrar CNPJ, e-mail do responsável e o ID do Asaas.' : 'O Isaque cadastra os clientes.'); return; }
+    if (!r.lista.length) { vazio(w, 'Nenhum cliente cadastrado ainda.', EU() === 'isaque' ? 'Use "Novo cliente" para cadastrar CPF ou CNPJ, e-mail do responsável e o ID do Asaas.' : 'O Isaque cadastra os clientes.'); return; }
     if (!L.length) { vazio(w, 'Nenhum cliente neste filtro.'); return; }
     var tw = E('div', 'os-tw'), t = E('table', 'os-t'); tw.appendChild(t);
     var COLS = ['Nome', 'Plano'].concat(EU() === 'isaque' ? ['Valor'] : []).concat(['Vencimento', 'Término', 'Status']);
@@ -594,7 +605,7 @@
     var cad = E('div', 'os-cc-cad'); card.appendChild(cad);
     cad.appendChild(E('h3', null, 'Dados cadastrais'));
     var resp = [c.nome_responsavel, c.email_responsavel, c.telefone_responsavel ? fmtTel(c.telefone_responsavel) : ''].filter(Boolean).join(' · ');
-    dl(cad, [['Razão social', c.razao_social], ['Nome fantasia', c.nome_fantasia], ['CNPJ', c.cnpj ? c.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : ''], ['Endereço', c.endereco], ['Instagram', c.instagram],
+    dl(cad, [['Razão social', c.razao_social], ['Nome fantasia', c.nome_fantasia], [spDoc.tipo(c.cnpj), c.cnpj ? spDoc.fmt(c.cnpj) : ''], ['Endereço', c.endereco], ['Instagram', c.instagram],
       ['Responsável', resp], ['E-mail financeiro', c.email_financeiro], ['Contato', c.contato], ['Asaas', c.asaas_customer_id], ['Cliente desde', c.criado_em ? new Date(c.criado_em).toLocaleDateString('pt-BR') : ''], ['Observações', c.observacoes]]);
     if (c.clicksign_url) { var a = E('a', 'os-btn sm'); a.href = c.clicksign_url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.appendChild(I('link')); a.appendChild(E('span', null, 'Contrato na Clicksign')); cad.appendChild(a); }
     if (EU() === 'isaque' && r.ficha_sql === false) cad.appendChild(E('p', 'os-plano-tr', 'Para guardar nicho, início/término e os dados cadastrais, rode o SQL db/2026-12-11_ficha_cliente.sql.'));
@@ -643,13 +654,13 @@
       wa('plano_definir', {cliente_id: c.id, plano: sel.value || null}).then(function (x) { bs.disabled = false; if (!x.ok) return msg(x.erro || 'Não foi possível salvar o plano.', true); msg(sel.value ? 'Plano salvo: ' + PLN[sel.value] + '.' : 'Plano marcado como "a confirmar".'); CL.d = null; osFicha(c.id); });
     });
     var bb = BI('os-btn', 'search', 'Buscar contrato na Clicksign', function () {
-      if (!c.cnpj) return msg('Cadastre o CNPJ do cliente para buscar o contrato.', true);
+      if (!c.cnpj) return msg('Cadastre o CPF ou CNPJ do cliente para buscar o contrato.', true);
       bb.disabled = true; st.textContent = 'Buscando nos contratos assinados da Clicksign… pode levar até 1 minuto.';
       wa('clicksign_buscar', {cliente_id: c.id}).then(function (x) {
         bb.disabled = false;
         if (!x.ok) { st.textContent = ''; return msg(x.erro || 'Não foi possível buscar na Clicksign.', true); }
         if (x.encontrado) { st.textContent = ''; msg('Contrato encontrado' + (x.envelope ? ' (' + x.envelope + ')' : '') + '. Plano: ' + (x.plano_nome || 'não identificado — confirme à mão') + '.'); CL.d = null; osFicha(c.id); return; }
-        st.textContent = 'Nenhum contrato assinado com o CNPJ deste cliente' + (typeof x.envelopes === 'number' ? ' (' + x.envelopes + ' contratos vistos, ' + (x.lidos || 0) + ' lidos)' : '') + '.' + (x.tempo_esgotado ? ' O tempo acabou antes de olhar todos: tente de novo.' : '');
+        st.textContent = 'Nenhum contrato assinado com o ' + spDoc.tipo(c.cnpj) + ' deste cliente' + (typeof x.envelopes === 'number' ? ' (' + x.envelopes + ' contratos vistos, ' + (x.lidos || 0) + ' lidos)' : '') + '.' + (x.tempo_esgotado ? ' O tempo acabou antes de olhar todos: tente de novo.' : '');
       });
     });
     var bt = E('div', 'os-acs'); bt.style.margin = '10px 0 0'; bt.appendChild(bs); bt.appendChild(bb); lin.appendChild(bt);
@@ -1193,15 +1204,19 @@
       cpo('vencimento_dia', 'Vencimento', null, x.vencimento_dia || '', [['', '—'], ['10', 'Dia 10'], ['20', 'Dia 20']]);
       cpo('inicio_contrato', 'Início', 'date', x.inicio_contrato || '');
       cpo('duracao', 'Duração (meses)', 'number', x.fim_contrato ? '' : '12'); F.duracao.min = 1; F.duracao.max = 60;
-      var cn = cpo('cnpj', 'CNPJ', 'text', x.cnpj || ''); cn.inputMode = 'numeric';
+      var cn = spDoc.mascarar(cpo('cnpj', 'CPF ou CNPJ', 'text', x.cnpj || ''));
       var bc = B('os-btn sm', 'Buscar CNPJ', function () {
+        if (spDoc.dig(cn.value).length !== 14) return msg('A busca na Receita é só para CNPJ.', true);
         bc.disabled = true; bc.textContent = 'Buscando…';
         wa('cnpj_consultar', {cnpj: cn.value}).then(function (r) {
-          bc.disabled = false; bc.textContent = 'Buscar CNPJ'; if (!r.ok) return msg(r.erro || 'não encontrado', true);
+          bc.disabled = false; bc.textContent = 'Buscar CNPJ'; ehCnpj(); if (!r.ok) return msg(r.erro || 'não encontrado', true);
           F.razao_social.value = r.razao_social || ''; if (!F.nome_fantasia.value) F.nome_fantasia.value = r.nome_fantasia || ''; F.endereco.value = r.endereco || '';
           msg('Dados da Receita preenchidos' + (r.situacao && r.situacao !== 'ATIVA' ? ' (situação: ' + r.situacao + ')' : '') + '.', r.situacao && r.situacao !== 'ATIVA');
         });
       }); g.appendChild(bc);
+      // a busca na BrasilAPI só existe para CNPJ: com CPF o botão fica desligado
+      var ehCnpj = function () { var ok = spDoc.dig(cn.value).length === 14; bc.disabled = !ok; bc.title = ok ? '' : 'Só para CNPJ (14 números)'; };
+      cn.addEventListener('input', ehCnpj); ehCnpj();
       cpo('razao_social', 'Razão social', 'text', x.razao_social || '');
       cpo('nome_fantasia', 'Nome fantasia', 'text', x.nome_fantasia || '');
       cpo('endereco', 'Endereço', 'text', x.endereco || '');
@@ -1260,8 +1275,8 @@
     wa('asaas_preparar', {id: c.id}).then(function (r) {
       limpa(bd); if (!r.ok) { erro(bd, r.erro || 'erro'); return; }
       var k = r.confirmar;
-      bd.appendChild(E('p', 'os-eq-p', 'Confira antes de criar. Vai criar o cliente (ou usar o que já existe com este CNPJ) e uma assinatura mensal (boleto ou Pix, à escolha do cliente).'));
-      dl(bd, [['Cliente', k.cliente], ['CNPJ', String(k.cnpj).replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')], ['Plano', k.plano], ['Valor', k.valor], ['Vencimento', 'dia ' + k.vencimento_dia], ['Início', k.inicio ? new Date(k.inicio + 'T12:00:00').toLocaleDateString('pt-BR') : '—'], ['1º vencimento', new Date(k.primeiro_vencimento + 'T12:00:00').toLocaleDateString('pt-BR')], ['Já existe no Asaas', k.ja_existe_no_asaas ? k.ja_existe_no_asaas + ' (será usado)' : '']]);
+      bd.appendChild(E('p', 'os-eq-p', 'Confira antes de criar. Vai criar o cliente (ou usar o que já existe com este CPF/CNPJ) e uma assinatura mensal (boleto ou Pix, à escolha do cliente).'));
+      dl(bd, [['Cliente', k.cliente], [spDoc.tipo(k.cnpj), spDoc.fmt(k.cnpj)], ['Plano', k.plano], ['Valor', k.valor], ['Vencimento', 'dia ' + k.vencimento_dia], ['Início', k.inicio ? new Date(k.inicio + 'T12:00:00').toLocaleDateString('pt-BR') : '—'], ['1º vencimento', new Date(k.primeiro_vencimento + 'T12:00:00').toLocaleDateString('pt-BR')], ['Já existe no Asaas', k.ja_existe_no_asaas ? k.ja_existe_no_asaas + ' (será usado)' : '']]);
       if (k.ja_tem_assinatura) { erro(bd, 'Este cliente já tem assinatura no Asaas.'); return; }
       var ac = E('div', 'os-nc-ac'); bd.appendChild(ac);
       ac.appendChild(B('os-btn', 'Cancelar', P.fecha));

@@ -64,7 +64,8 @@ export async function pendMarcar(u, clienteId, tipo, feito, quem, soSeExistir = 
 
 // ---------- CNPJ na BrasilAPI (servidor) ----------
 export async function consultarCnpj(cnpj) {
-  const d = String(cnpj || '').replace(/\D/g, ''); if (d.length !== 14) return { ok: false, erro: 'CNPJ inválido' };
+  const d = String(cnpj || '').replace(/\D/g, ''); if (d.length === 11) return { ok: false, erro: 'a busca na Receita é só para CNPJ; com CPF, preencha à mão' };
+  if (d.length !== 14) return { ok: false, erro: 'CNPJ inválido' };
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 9000);
   try {
     const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + d, { signal: ctrl.signal, headers: { 'User-Agent': 'studio-pulga-os' } });
@@ -85,7 +86,7 @@ export function primeiroVencimento(inicio, dia, hoje) {
   return dt.toISOString().slice(0, 10);
 }
 function faltaAsaas(c) {
-  if (!c.cnpj) return 'cadastre o CNPJ';
+  if (!c.cnpj) return 'cadastre o CPF ou CNPJ';
   if (!(Number(c.valor_mensal) > 0)) return 'cadastre o valor mensal';
   if (![10, 20].includes(Number(c.vencimento_dia))) return 'cadastre o dia de vencimento (10 ou 20)';
   return null;

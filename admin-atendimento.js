@@ -1,5 +1,16 @@
 // admin-atendimento.js — aba "WhatsApp" do admin: conversas, clientes e números, cobrança (régua), senhas do onboarding e ajustes.
 // Fala só com /api/admin/wa (exige sessão). Dados do servidor entram na tela SOMENTE por textContent (nada de innerHTML com dados).
+// CPF (11) ou CNPJ (14): máscara, nome do documento e campo com máscara enquanto digita (só números vão ao servidor)
+window.spDoc = window.spDoc || (function () {
+  var dig = function (v) { return String(v == null ? '' : v).replace(/\D/g, '').slice(0, 14); };
+  var junta = function (d, cortes, seps) { var o = '', a = 0; cortes.forEach(function (c, i) { if (d.length > a) o += (i ? seps[i - 1] : '') + d.slice(a, c); a = c; }); return o; };
+  var fmt = function (v) { var d = dig(v); return d.length <= 11 ? junta(d, [3, 6, 9, 11], ['.', '.', '-']) : junta(d, [2, 5, 8, 12, 14], ['.', '.', '/', '-']); };
+  var tipo = function (v) { var n = dig(v).length; return n === 11 ? 'CPF' : n === 14 ? 'CNPJ' : 'CPF/CNPJ'; };
+  var mascarar = function (i) { i.inputMode = 'numeric'; i.maxLength = 18; i.autocomplete = 'off'; i.value = fmt(i.value); i.addEventListener('input', function () { i.value = fmt(i.value); }); return i; };
+  // versão escondida para listas: CPF ***.456.***-** · CNPJ 12.***.***/0001-**
+  var oculto = function (v) { var d = dig(v); return d.length === 11 ? 'CPF ***.' + d.slice(3, 6) + '.***-**' : d.length === 14 ? 'CNPJ ' + d.slice(0, 2) + '.***.***/' + d.slice(8, 12) + '-**' : ''; };
+  return {dig: dig, fmt: fmt, tipo: tipo, mascarar: mascarar, oculto: oculto};
+})();
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
@@ -201,7 +212,7 @@
         var ct = r.contatos.filter(function (x) { return x.cliente_id === k.id; });
         var row = btn('at-row', null, function () { formCliente(k); });
         var g = E('div', 'at-grow'); g.appendChild(E('div', 'at-nm', k.nome));
-        g.appendChild(E('div', 'at-sm', 'CNPJ ' + String(k.cnpj).slice(0, 2) + '.***.***/' + String(k.cnpj).slice(8, 12) + '-** · venc. dia ' + (k.vencimento_dia || '—') + ' · ' + ct.length + ' número(s)' + (k.asaas_customer_id ? ' · Asaas ok' : ' · sem Asaas')));
+        g.appendChild(E('div', 'at-sm', spDoc.oculto(k.cnpj) + ' · venc. dia ' + (k.vencimento_dia || '—') + ' · ' + ct.length + ' número(s)' + (k.asaas_customer_id ? ' · Asaas ok' : ' · sem Asaas')));
         row.appendChild(g);
         row.appendChild(E('span', 'at-tag ' + (k.status === 'pausado' ? 'r' : k.status === 'encerrado' ? 'h' : 'g'), k.status));
         L.appendChild(row);
@@ -217,7 +228,7 @@
     card.appendChild(E('h2', 'sec', k.id ? k.nome : 'Novo cliente'));
     var g = E('div', 'at-grid'); g.style.marginTop = '12px'; card.appendChild(g);
     var F = {
-      nome: inp(k.nome, 'Nome da empresa'), nome_contato: inp(k.nome_contato, 'Nome de quem fala com a gente'), cnpj: inp(k.cnpj, 'só números'),
+      nome: inp(k.nome, 'Nome da empresa'), nome_contato: inp(k.nome_contato, 'Nome de quem fala com a gente'), cnpj: spDoc.mascarar(inp(k.cnpj, 'CPF ou CNPJ')),
       email_responsavel: inp(k.email_responsavel, 'e-mail que recebe o código', 'email'), asaas_customer_id: inp(k.asaas_customer_id, 'cus_...'),
       clausula_atraso: inp(k.clausula_atraso, 'ex.: 5.4'), manual_gravacao_url: inp(k.manual_gravacao_url, 'https://... (PDF do manual)'),
       drive_url: inp(k.drive_url, 'https://drive.google.com/drive/folders/...'), onboarding_url: inp(k.onboarding_url, 'https://formulario.studiopulga.com.br/...'),
@@ -234,15 +245,15 @@
     var pa = E('select', 'inp'); [['1', 'sim (padrão do contrato)'], ['0', 'não pausar automaticamente']].forEach(function (o) { var op = E('option', null, o[1]); op.value = o[0]; if ((k.pausa_automatica === false ? '0' : '1') === o[0]) op.selected = true; pa.appendChild(op); });
     var se = E('select', 'inp'); var op0 = E('option', null, '—'); op0.value = ''; se.appendChild(op0);
     SENHAS.forEach(function (s) { var op = E('option', null, s.nicho); op.value = s.id; if (k.onboarding_senha_id === s.id) op.selected = true; se.appendChild(op); });
-    [['Empresa', F.nome], ['Contato principal', F.nome_contato], ['CNPJ', F.cnpj], ['E-mail do responsável', F.email_responsavel], ['Cliente no Asaas', F.asaas_customer_id], ['Vencimento', venc], ['Cláusula de atraso no contrato', F.clausula_atraso], ['Pausa automática no 6º dia', pa], ['Situação', st], ['Manual de gravação (link)', F.manual_gravacao_url], ['Pasta do Drive (link)', F.drive_url], ['Formulário de onboarding (link)', F.onboarding_url], ['Senha do onboarding', se],
+    [['Empresa', F.nome], ['Contato principal', F.nome_contato], ['CPF ou CNPJ', F.cnpj], ['E-mail do responsável', F.email_responsavel], ['Cliente no Asaas', F.asaas_customer_id], ['Vencimento', venc], ['Cláusula de atraso no contrato', F.clausula_atraso], ['Pausa automática no 6º dia', pa], ['Situação', st], ['Manual de gravação (link)', F.manual_gravacao_url], ['Pasta do Drive (link)', F.drive_url], ['Formulário de onboarding (link)', F.onboarding_url], ['Senha do onboarding', se],
       ['Nicho', ni], ['Valor mensal (R$)', F.valor_mensal], ['Início do contrato', F.inicio_contrato], ['Término do contrato', F.fim_contrato], ['Razão social', F.razao_social], ['Nome fantasia', F.nome_fantasia], ['Endereço', F.endereco], ['Instagram', F.instagram],
       ['Nome do responsável', F.nome_responsavel], ['WhatsApp do responsável', F.telefone_responsavel], ['E-mail financeiro', F.email_financeiro], ['Link do contrato (Clicksign)', F.clicksign_url], ['Observações', F.observacoes]].forEach(function (x) { g.appendChild(campo(x[0], x[1])); });
     var bar = E('div', 'at-bar'); card.appendChild(bar);
-    bar.appendChild(btn('at-mini', 'Buscar no Asaas pelo CNPJ', function () {
+    bar.appendChild(btn('at-mini', 'Buscar no Asaas pelo CPF/CNPJ', function () {
       api('asaas_buscar', {cnpj: F.cnpj.value}).then(function (r) {
         if (!r.ok) return msg(r.erro, true);
-        if (!r.lista.length) return msg('Nenhum cliente com esse CNPJ no Asaas.', true);
-        if (r.lista.length > 1) return msg('Mais de um cliente no Asaas com esse CNPJ: confira e cole o ID certo (' + r.lista.map(function (x) { return x.id; }).join(', ') + ').', true);
+        if (!r.lista.length) return msg('Nenhum cliente com esse CPF/CNPJ no Asaas.', true);
+        if (r.lista.length > 1) return msg('Mais de um cliente no Asaas com esse CPF/CNPJ: confira e cole o ID certo (' + r.lista.map(function (x) { return x.id; }).join(', ') + ').', true);
         F.asaas_customer_id.value = r.lista[0].id; if (!F.email_responsavel.value && r.lista[0].email) F.email_responsavel.value = r.lista[0].email;
         msg('Encontrado no Asaas: ' + r.lista[0].nome);
       });

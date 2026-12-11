@@ -24,6 +24,15 @@ export function cnpjValido(c) {
   const calc = (n) => { const pesos = n === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]; const s = pesos.reduce((a, p, i) => a + p * +d[i], 0); const r = s % 11; return r < 2 ? 0 : 11 - r; };
   return calc(12) === +d[12] && calc(13) === +d[13];
 }
+// CPF: 11 dígitos com os 2 dígitos verificadores
+export function cpfValido(c) {
+  const d = String(c || '').replace(/\D/g, '');
+  if (!/^\d{11}$/.test(d) || /^(\d)\1{10}$/.test(d)) return false;
+  const dv = (n) => { let s = 0; for (let i = 0; i < n; i++) s += +d[i] * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
+  return dv(9) === +d[9] && dv(10) === +d[10];
+}
+// documento do cliente: CPF (11) ou CNPJ (14), sempre só números (a coluna continua se chamando "cnpj")
+export const docValido = (c) => cpfValido(c) || cnpjValido(c);
 const hashCodigo = (codigo, tel) => crypto.createHmac('sha256', process.env.EMAIL_SECRET || '').update(`${tel}:${codigo}`).digest('hex');
 const primeiro = (n) => { const p = String(n || '').trim().split(/\s+/)[0] || ''; return p ? p.charAt(0).toLowerCase() + p.slice(1) : ''; };
 const preenche = (t, v) => String(t || '').replace(/\{(\w+)\}/g, (_, k) => (v[k] != null ? v[k] : ''));
@@ -133,8 +142,8 @@ function bloqueado(conv, contato) {
   return Math.max(a || 0, b || 0) > agora;
 }
 async function receberCnpj(conv, estado, t) {
-  const cnpj = String(t || '').replace(/\D/g, '');
-  if (!cnpjValido(cnpj)) {
+  const cnpj = String(t || '').replace(/\D/g, '');   // CPF ou CNPJ
+  if (!docValido(cnpj)) {
     const n = (estado.erros_cnpj || 0) + 1;
     if (n >= 4) { await salvarEstado(conv, { ...estado, passo: null, erros_cnpj: 0 }); await diz(conv, 'tudo bem! se preferir, a equipe confirma com você 💫'); return menuVisitante(conv); }
     await salvarEstado(conv, { ...estado, erros_cnpj: n });
@@ -166,7 +175,7 @@ async function receberCodigo(conv, estado, t, contato) {
   if (/^autoriz/i.test(String(t || '').trim())) return pedirAutorizacao(conv, estado);
   const codigo = String(t || '').replace(/\D/g, '');
   if (!/^\d{6}$/.test(codigo)) {
-    if (/\d{14}/.test(String(t).replace(/\D/g, ''))) return receberCnpj(conv, { ...estado, passo: 'cnpj' }, t);
+    if (/^(\d{11}|\d{14})$/.test(String(t).replace(/\D/g, ''))) return receberCnpj(conv, { ...estado, passo: 'cnpj' }, t);
     return diz(conv, 'me manda só os 6 números do código que chegou no e-mail 💌 (ou "cancelar" pra voltar)');
   }
   const L = await get('wa_codigos', { telefone: conv.telefone, usado_em: null }, 'created_at desc', 1);
@@ -280,7 +289,7 @@ async function urgencia(conv, cli, t) {
 }
 
 // ---------- equipe do cliente: o que só o responsável trata, e-mail mascarado, autorização pelo responsável ----------
-const RESTRITO_EQUIPE = /(contrato|cancel|rescis|renova|multa|fidelidade|\bcnpj\b|e-?mail do respons|telefone do respons|whats(app)? do respons|n[uú]mero do respons|dados d[oa] (empresa|respons)|quem [eé] o respons)/i;
+const RESTRITO_EQUIPE = /(contrato|cancel|rescis|renova|multa|fidelidade|\bcnpj\b|\bcpf\b|e-?mail do respons|telefone do respons|whats(app)? do respons|n[uú]mero do respons|dados d[oa] (empresa|respons)|quem [eé] o respons)/i;
 export const restritoEquipe = (t) => FINANCEIRO.test(String(t || '')) || RESTRITO_EQUIPE.test(String(t || ''));
 // b****@d****.com.br
 export function mascaraEmail(e) {
@@ -623,8 +632,8 @@ export async function simularBot(pergunta, { perfil = 'responsavel', plano = 'p2
   const menuTxt = (L) => L.map((i) => '• ' + i.titulo).join('\n');
   if (perfil === 'visitante') {
     if (pedeHumano(t)) return { resposta: await txt('handoff'), origem: 'menu', detalhe: 'passa para a equipe' };
-    if (/\b(sou cliente|ja sou cliente|já sou cliente)\b/i.test(t)) return { resposta: await txt('pedir_cnpj'), origem: 'menu', detalhe: 'pede o CNPJ' };
-    if (cnpjValido(t)) return { resposta: (await txt('codigo_enviado', { email: '' })) + '\n\n' + (await txt('oferta_autorizar')), origem: 'menu', detalhe: 'CNPJ: código por e-mail (com e-mail mascarado se o CNPJ existir)' };
+    if (/\b(sou cliente|ja sou cliente|já sou cliente)\b/i.test(t)) return { resposta: await txt('pedir_cnpj'), origem: 'menu', detalhe: 'pede o CPF ou CNPJ' };
+    if (docValido(t)) return { resposta: (await txt('codigo_enviado', { email: '' })) + '\n\n' + (await txt('oferta_autorizar')), origem: 'menu', detalhe: 'CPF/CNPJ: código por e-mail (com e-mail mascarado se o CNPJ existir)' };
     const m = await config('textos_menu', MENU_PADRAO);
     return { resposta: (m.saudacao_visitante || MENU_PADRAO.saudacao_visitante) + '\n' + menuTxt(MENU_VISITANTE), origem: 'menu', detalhe: 'visitante só vê o menu' };
   }

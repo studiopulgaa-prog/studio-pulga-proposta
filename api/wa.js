@@ -10,7 +10,7 @@ import { sessao } from './_seg.js';
 import * as OS from './_os.js';
 import { get, um, ins, upd, del, contar, agoraIso, config as cfg, salvarConfig, primeiraVez, alerta, mascTel } from './_wadb.js';
 import { assinaturaOk, atualizarStatus, texto, template, listarTemplates, criarTemplate, normTel, ativo as waAtivo, configurado as waConfigurado } from './_wa.js';
-import { processarMensagem, processarEco, cnpjValido, handoff, horarioTexto, simularBot } from './_atendimento.js';
+import { processarMensagem, processarEco, cnpjValido, docValido, handoff, horarioTexto, simularBot } from './_atendimento.js';
 import { rodarRegua, eventoAsaas, hojeBR, diasDesde } from './_regua.js';
 import { clientePorCnpj, abertosEntre, asaasConfigurado, brl, dataBR } from './_asaas.js';
 import { iaLigada, usoDoMes, limiteMensal, MODELO, MODELOS, IA_PADRAO, iaConfig, sugerirIA } from './_waia.js';
@@ -128,7 +128,7 @@ function validarCliente(c, fichaNova, rascunho = false) {
   const o = {};
   o.nome = txt(c.nome, 120); if (!o.nome) return { erro: 'nome obrigatório' };
   o.nome_contato = txt(c.nome_contato, 80) || null;
-  o.cnpj = String(c.cnpj || '').replace(/\D/g, ''); if (!cnpjValido(o.cnpj)) return { erro: 'CNPJ inválido' };
+  o.cnpj = String(c.cnpj || '').replace(/\D/g, ''); if (!docValido(o.cnpj)) return { erro: 'CPF ou CNPJ inválido (confira os números)' };
   o.email_responsavel = txt(c.email_responsavel, 200).toLowerCase(); if (!emailValido(o.email_responsavel)) { if (rascunho && !o.email_responsavel) o.email_responsavel = null; else return { erro: 'e-mail do responsável é obrigatório (é para onde vai o código)' }; }
   o.asaas_customer_id = txt(c.asaas_customer_id, 40) || null; if (o.asaas_customer_id && !/^cus_[A-Za-z0-9]+$/.test(o.asaas_customer_id)) return { erro: 'ID do Asaas inválido (começa com cus_)' };
   o.vencimento_dia = c.vencimento_dia == null || c.vencimento_dia === '' ? null : Number(c.vencimento_dia); if (o.vencimento_dia != null && ![10, 20].includes(o.vencimento_dia)) return { erro: 'vencimento: dia 10 ou 20' };
@@ -200,7 +200,7 @@ async function admin(req, res, b) {
         if (UUID.test(String(b.proposta_id || ''))) set.proposta_id = b.proposta_id;
         if (['v1', 'p1', 'p2', 'p3'].includes(b.plano)) Object.assign(set, { plano: b.plano, plano_status: 'confirmado', plano_alterado_por: u, plano_alterado_em: agoraIso() });
         let cli = await um('wa_clientes', { cnpj: v.dados.cnpj });
-        if (cli && !(cli.status === 'rascunho' || cli.rascunho === true) && cli.id !== b.id) return res.json({ ok: false, erro: 'já existe um cliente com este CNPJ' });
+        if (cli && !(cli.status === 'rascunho' || cli.rascunho === true) && cli.id !== b.id) return res.json({ ok: false, erro: 'já existe um cliente com este CPF/CNPJ' });
         if (b.id && UUID.test(b.id) && !cli) cli = await um('wa_clientes', { id: b.id });
         cli = cli ? await upd('wa_clientes', { id: cli.id }, { ...set, rascunho: false }) : await ins('wa_clientes', set);
         if (!criar) return res.json({ ok: true, cliente: cli, rascunho: true });
@@ -406,7 +406,7 @@ async function admin(req, res, b) {
           if (r && DR.pastaId(r.drive_url) && (!antes || DR.pastaId(antes.drive_url) !== DR.pastaId(r.drive_url))) { try { drive = await DR.processarFila({ clienteId: id, prazo: Date.now() + 35000 }); } catch (e) { /* sem o SQL da fase B */ } }
           return res.json({ ok: true, cliente: r, drive, aviso });
         }
-        if (await um('wa_clientes', { cnpj: v.dados.cnpj })) return res.json({ ok: false, erro: 'já existe um cliente com este CNPJ' });
+        if (await um('wa_clientes', { cnpj: v.dados.cnpj })) return res.json({ ok: false, erro: 'já existe um cliente com este CPF/CNPJ' });
         return res.json({ ok: true, cliente: await ins('wa_clientes', v.dados), aviso });
       }
       case 'contato_salvar': {
@@ -434,7 +434,7 @@ async function admin(req, res, b) {
         return res.json({ ok: true });
       }
       case 'asaas_buscar': {
-        const cnpj = String(b.cnpj || '').replace(/\D/g, ''); if (!cnpjValido(cnpj)) return res.json({ ok: false, erro: 'CNPJ inválido' });
+        const cnpj = String(b.cnpj || '').replace(/\D/g, ''); if (!docValido(cnpj)) return res.json({ ok: false, erro: 'CPF ou CNPJ inválido' });
         const r = await clientePorCnpj(cnpj); return res.json(r.ok ? { ok: true, lista: r.lista } : { ok: false, erro: r.erro });
       }
       case 'cobranca': {
