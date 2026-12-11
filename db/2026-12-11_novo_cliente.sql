@@ -33,16 +33,25 @@ alter table public.onboarding_senhas add column if not exists usado_em timestamp
 create index if not exists onboarding_senhas_senha_idx on public.onboarding_senhas (senha);
 
 -- senha válida: ativa e (fixa: sem cliente e sem validade) ou (temporária: dentro da validade e com uso sobrando)
+-- devolve também 'chave' = a senha fixa do mesmo nicho (o formulário escolhe as perguntas por ela; as fixas já são públicas no site)
+-- temporária vencida, já usada ou substituída: {ok:false, motivo:'expirada'}; senha que não existe: {ok:false}
 create or replace function public.onboarding_validar_senha(p_senha text) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce((
-    select jsonb_build_object('ok', true, 'nicho', s.nicho, 'url', s.url_formulario, 'temporaria', s.cliente_id is not null)
+    select jsonb_build_object('ok', true, 'nicho', s.nicho, 'url', s.url_formulario, 'temporaria', s.cliente_id is not null,
+             'chave', case when s.cliente_id is null then s.senha else (
+               select f.senha from public.onboarding_senhas f
+                where f.nicho = s.nicho and f.cliente_id is null and f.expira_em is null and f.ativo
+                order by f.created_at limit 1) end)
       from public.onboarding_senhas s
      where p_senha is not null and char_length(p_senha) between 4 and 60 and s.senha = p_senha and s.ativo
        and (s.cliente_id is null and s.expira_em is null
             or s.expira_em > now() and s.usos < coalesce(s.usos_max, 1))
      order by s.cliente_id nulls last limit 1
-  ), jsonb_build_object('ok', false));
+  ), case when exists (select 1 from public.onboarding_senhas s
+                        where p_senha is not null and char_length(p_senha) between 4 and 60 and s.senha = p_senha and s.cliente_id is not null)
+          then jsonb_build_object('ok', false, 'motivo', 'expirada')
+          else jsonb_build_object('ok', false) end);
 $$;
 
 -- marca o uso (só conta para a temporária; a fixa só confirma que é válida)
