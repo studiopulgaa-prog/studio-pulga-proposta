@@ -350,3 +350,11 @@ button.os-pend-m:hover b{text-decoration:underline;}
 .os-cc-pend{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;}
 .os-ord{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:13px;color:var(--tx2);}
 .os-ord .inp{min-height:36px;padding:4px 8px;width:auto;}
+
+/* ficha › Equipe do cliente */
+.os-eq-f{display:grid;gap:8px;margin-bottom:14px}
+.os-eq-p{margin:0;font-size:12.5px;opacity:.75}
+.os-eq-l{display:grid;gap:3px;font-size:12.5px}
+.os-li:has(.os-eq-ac){flex-wrap:wrap}
+.os-eq-ac{display:flex;gap:6px;flex-wrap:wrap;margin-left:8px}
+@media (max-width:700px){.os-eq-ac{flex-basis:100%;margin:8px 0 0}}

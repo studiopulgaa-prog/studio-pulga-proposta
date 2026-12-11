@@ -149,17 +149,21 @@ async function receberCnpj(conv, estado, t) {
   if (cli && cli.status === 'rascunho') cli = null;   // rascunho (status novo) = ainda não é cliente para o bot
   if (cli && cli.rascunho === true) cli = null;   // criado pelo contrato e ainda não conferido pelo Isaque: não recebe código
   // resposta sempre igual, exista ou não o CNPJ (não confirmamos quem é cliente)
-  await salvarEstado(conv, { ...estado, passo: 'codigo', erros_cnpj: 0, tentativas: estado.tentativas || 0 });
+  await salvarEstado(conv, { ...estado, passo: 'codigo', erros_cnpj: 0, tentativas: estado.tentativas || 0, cli_pendente: cli ? cli.id : null });   // fica só no servidor
   if (cli && emailValido(cli.email_responsavel)) {
     const codigo = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     await ins('wa_codigos', { telefone: conv.telefone, cliente_id: cli.id, codigo_hash: hashCodigo(codigo, conv.telefone), expira_em: new Date(Date.now() + 10 * 60000).toISOString() });
     const html = `<!DOCTYPE html><html lang="pt-BR"><body style="margin:0;background:#F4EADD;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%"><tr><td align="center" style="padding:28px 12px"><table role="presentation" width="520" style="max-width:520px;width:100%;background:#fff;border-radius:14px"><tr><td style="background:#6E2C14;padding:22px;text-align:center;color:#F4EADD;font-weight:900;letter-spacing:.04em;font-size:22px">STUDIO PULGA</td></tr><tr><td style="padding:28px 30px;color:#4a3a33;font-size:16px;line-height:1.6"><p style="margin:0 0 14px">hellouuu! 💫</p><p style="margin:0 0 14px">alguém pediu para vincular o WhatsApp final <strong>${esc(conv.telefone.slice(-4))}</strong> ao atendimento do studio pulga da <strong>${esc(cli.nome)}</strong>. o código é:</p><p style="margin:0 0 18px;text-align:center;font-size:34px;letter-spacing:.3em;font-weight:700;color:#6E2C14">${codigo}</p><p style="margin:0 0 14px">ele vale por 10 minutos. é só mandar no WhatsApp do studio.</p><p style="margin:0;font-size:13px;color:#7d6a5c">não foi você nem alguém da sua equipe? ignore este e-mail e nos avise. nunca pedimos este código por telefone.</p></td></tr></table></td></tr></table></body></html>`;
     const r = await enviarEmail({ para: cli.email_responsavel, assunto: 'Seu código de confirmação — Studio Pulga', html, texto: `Código de confirmação do Studio Pulga: ${codigo} (vale 10 minutos). Não foi você? Ignore este e-mail.`, idempotencia: 'wa-cod-' + conv.telefone + '-' + Date.now() });
     if (!r.ok) console.error('codigo email', mascEmail(cli.email_responsavel), r.codigo);
+    await diz(conv, await txt('codigo_enviado_email', { email: mascaraEmail(cli.email_responsavel) }));
+    return diz(conv, await txt('oferta_autorizar'));
   }
-  return diz(conv, await txt('codigo_enviado', { email: '' }));
+  await diz(conv, await txt('codigo_enviado', { email: '' }));
+  return diz(conv, await txt('oferta_autorizar'));
 }
 async function receberCodigo(conv, estado, t, contato) {
+  if (/^autoriz/i.test(String(t || '').trim())) return pedirAutorizacao(conv, estado);
   const codigo = String(t || '').replace(/\D/g, '');
   if (!/^\d{6}$/.test(codigo)) {
     if (/\d{14}/.test(String(t).replace(/\D/g, ''))) return receberCnpj(conv, { ...estado, passo: 'cnpj' }, t);
@@ -252,6 +256,65 @@ async function urgencia(conv, cli, t) {
   return diz(conv, await txt('urgencia_ok'), 'sistema');
 }
 
+// ---------- equipe do cliente: o que só o responsável trata, e-mail mascarado, autorização pelo responsável ----------
+const RESTRITO_EQUIPE = /(contrato|cancel|rescis|renova|multa|fidelidade|\bcnpj\b|e-?mail do respons|telefone do respons|whats(app)? do respons|n[uú]mero do respons|dados d[oa] (empresa|respons)|quem [eé] o respons)/i;
+export const restritoEquipe = (t) => FINANCEIRO.test(String(t || '')) || RESTRITO_EQUIPE.test(String(t || ''));
+// b****@d****.com.br
+export function mascaraEmail(e) {
+  const m = /^([^@\s]+)@([^@\s]+)$/.exec(String(e || '').trim()); if (!m) return '';
+  const dom = m[2], i = dom.indexOf('.');
+  return m[1][0] + '****@' + dom[0] + '****' + (i > 0 ? dom.slice(i) : '');
+}
+const SIM_AUT = /^(sim|s|pode|pode sim|sim pode|autorizo|autorizado|libera|liberar|ok)[.!👍 ]*$/i, NAO_AUT = /^(n[aã]o|n|n[aã]o autorizo|recuso|n[aã]o pode)[.! ]*$/i;
+const MAX_AUT_DIA = 3;
+async function pedirAutorizacao(conv, estado) {
+  const desde = new Date(Date.now() - 24 * H).toISOString();
+  if ((await contar('wa_autorizacoes', { telefone: conv.telefone, 'created_at>=': desde }).catch(() => 0)) >= MAX_AUT_DIA) return diz(conv, await txt('autorizacao_limite'));
+  await salvarEstado(conv, { ...estado, passo: 'aguardando_autorizacao' });
+  const cli = estado.cli_pendente ? await um('wa_clientes', { id: estado.cli_pendente }) : null;
+  if (cli && !['encerrado', 'rascunho'].includes(cli.status) && cli.rascunho !== true) {
+    const resp = ((await get('wa_contatos', { cliente_id: cli.id, perfil: 'responsavel', ativo: true, 'verificado_em!=': null }, 'verificado_em desc', 3)) || []).filter((x) => x.telefone !== conv.telefone)[0];
+    const aberto = ((await get('wa_autorizacoes', { telefone: conv.telefone, cliente_id: cli.id, status: 'pendente', 'expira_em>': agoraIso() }, 'created_at desc', 1).catch(() => null)) || [])[0];
+    if (aberto) return diz(conv, await txt('autorizacao_pedida'));
+    let row = null;
+    try { row = await ins('wa_autorizacoes', { cliente_id: cli.id, telefone: conv.telefone, nome_wa: conv.nome_wa ? String(conv.nome_wa).slice(0, 80) : null, conversa_id: conv.id, responsavel_tel: resp ? resp.telefone : null }); } catch (err) { console.error('autorizacao', err && err.message); }
+    const final = conv.telefone.slice(-4), quem = conv.nome_wa ? String(conv.nome_wa).slice(0, 40) : 'sem nome no WhatsApp';
+    let enviado = false;
+    if (resp && row) {
+      const cv = await um('wa_conversas', { telefone: resp.telefone });
+      const janela = cv && cv.ultima_msg_cliente_em && Date.parse(cv.ultima_msg_cliente_em) > Date.now() - 24 * H;
+      const r = janela
+        ? await texto(resp.telefone, await txt('autorizacao_pedido_resp', { nome: primeiro(resp.nome) ? ', ' + primeiro(resp.nome) : '', final, quem, empresa: cli.nome }), { origem: 'sistema', conversa_id: cv.id })
+        : await template(resp.telefone, 'autorizar_equipe', [primeiro(resp.nome) || 'tudo bem', final, quem, cli.nome], { origem: 'sistema', conversa_id: cv ? cv.id : null });
+      enviado = !!(r && r.ok);
+    }
+    if (!enviado) await alerta('autorizacao', { cliente_id: cli.id, conversa_id: conv.id, resumo: `o número ${mascTel(conv.telefone)} (${quem}) pediu para entrar como equipe da ${cli.nome}` + (resp ? ', mas não consegui avisar o responsável pelo WhatsApp' : ', mas o cliente não tem responsável verificado') + '. Libere em Clientes › ficha › Equipe do cliente, se for o caso.' });
+  }
+  return diz(conv, await txt('autorizacao_pedida'));   // resposta igual, exista ou não o CNPJ
+}
+async function respostaAutorizacao(conv, cli, contato, t) {
+  const L = (await get('wa_autorizacoes', { cliente_id: cli.id, status: 'pendente', 'expira_em>': agoraIso() }, 'created_at desc', 5).catch(() => null)) || [];
+  const a = L[0]; if (!a) return undefined;
+  const sim = SIM_AUT.test(t), final = a.telefone.slice(-4);
+  await upd('wa_autorizacoes', { id: a.id }, { status: sim ? 'aprovada' : 'recusada', respondido_em: agoraIso(), responsavel_tel: contato.telefone });
+  const convPed = a.conversa_id ? await um('wa_conversas', { id: a.conversa_id }) : await um('wa_conversas', { telefone: a.telefone });
+  if (sim) {
+    const ja = await um('wa_contatos', { telefone: a.telefone });
+    const dados = { cliente_id: cli.id, perfil: 'equipe', verificado_em: agoraIso(), tentativas_codigo: 0, bloqueado_ate: null, ativo: true };
+    if (ja) await upd('wa_contatos', { id: ja.id }, ja.cliente_id === cli.id && ja.perfil === 'responsavel' ? { ...dados, perfil: 'responsavel' } : dados);
+    else await ins('wa_contatos', { ...dados, telefone: a.telefone, nome: a.nome_wa || null });
+    if (convPed) {
+      await upd('wa_conversas', { id: convPed.id }, { cliente_id: cli.id, estado_fluxo: { passo: null }, menu_dia: diaBR(), updated_at: agoraIso() });
+      await texto(a.telefone, await txt('autorizacao_ok', { empresa: cli.nome }), op(convPed, 'sistema'));
+      await menuCliente({ ...convPed, cliente_id: cli.id }, primeiro(a.nome_wa) || '');
+    }
+    await alerta('novo_numero', { cliente_id: cli.id, conversa_id: convPed ? convPed.id : null, resumo: `o responsável autorizou o número ${mascTel(a.telefone)} como equipe` });
+    return diz(conv, await txt('autorizacao_resp_ok', { final }));
+  }
+  if (convPed) { await upd('wa_conversas', { id: convPed.id }, { estado_fluxo: { passo: null } }); await texto(a.telefone, await txt('autorizacao_recusada'), op(convPed, 'sistema')); }
+  return diz(conv, await txt('autorizacao_resp_nao', { final }));
+}
+
 // ---------- material enviado (os 4 dados vão para o CONTEXTO.txt da pasta do dia) ----------
 const listaFalta = (F) => { const L = F.map((k) => DR.NOMES_DADOS[k]); return L.length <= 1 ? L.join('') : L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1]; };
 async function respostaMaterial(conv, cli, e, estado) {
@@ -317,7 +380,8 @@ async function usarIA(conv, cli, contato, textoCliente) {
     // plano: SEMPRE o do cliente deste número verificado (cli vem do contato), nunca de outro cliente nem do texto da conversa
     plano: await planoDoCliente(cli),
     // base oficial (só as ativas que valem para o plano dele) e exceções combinadas na ficha deste cliente
-    base: kbParaIA(await kbAtiva(cli.plano_status === 'a_confirmar' ? null : cli.plano)),
+    // equipe do cliente: a base vai sem os temas que só o responsável trata (financeiro, cancelamento)
+    base: kbParaIA((await kbAtiva(cli.plano_status === 'a_confirmar' ? null : cli.plano)).filter((r) => !contato || contato.perfil === 'responsavel' || !['atraso_pagamento', 'cancelamento', 'segunda_via'].includes(r.chave))),
     excecoes: excecoesDe(cli),
     financeiro: fin, dentro_horario: await dentroHorario(), agora: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), avisos: (await avisosAtivos()).map((a) => a.texto),
     historico: await historico(conv),
@@ -412,6 +476,13 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     }
   }
 
+  // SIM/NÃO do responsável para um pedido de autorização vale mesmo com a equipe atendendo
+  const tAut = String(e.texto || '').trim();
+  if (contato && contato.perfil === 'responsavel' && contato.ativo && contato.cliente_id && contato.verificado_em && tAut && (SIM_AUT.test(tAut) || NAO_AUT.test(tAut))) {
+    const cliA = await um('wa_clientes', { id: contato.cliente_id });
+    if (cliA) { const ra = await respostaAutorizacao(conv, cliA, contato, tAut); if (ra !== undefined) return ra; }
+  }
+
   // equipe atendendo: a IA fica quieta (volta sozinha depois do prazo)
   if (conv.modo === 'humano') {
     if (conv.humano_ate && Date.parse(conv.humano_ate) < Date.now()) {
@@ -424,6 +495,11 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
   if (/^(cancelar|sair|voltar)$/i.test(t) && estado.passo) { await salvarEstado(conv, { passo: null }); return contato && contato.cliente_id ? menuCliente(conv, '') : menuVisitante(conv); }
   if (estado.passo === 'cnpj') return receberCnpj(conv, estado, t);
   if (estado.passo === 'codigo') return receberCodigo(conv, estado, t, contato);
+  if (estado.passo === 'aguardando_autorizacao' && !(contato && contato.verificado_em && contato.ativo)) {
+    if (/^\d{6}$/.test(t.replace(/\D/g, '')) && t.replace(/\D/g, '').length === 6) return receberCodigo(conv, { ...estado, passo: 'codigo' }, t, contato);
+    if (/^autoriz/i.test(t)) return pedirAutorizacao(conv, estado);
+    if (!e.id) return diz(conv, await txt('autorizacao_aguardando'));
+  }
 
   const verificado = contato && contato.ativo && contato.cliente_id && contato.verificado_em;
   const cli = verificado ? await um('wa_clientes', { id: contato.cliente_id }) : null;
@@ -482,9 +558,10 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     case 'm_equipe': return handoff(conv, { motivo: 'cliente pediu para falar com a equipe (menu)', cliente: cli });
     default: break;
   }
+  // equipe do cliente: financeiro, contrato, cancelamento e dados do responsável só com o responsável
+  if (contato.perfil !== 'responsavel' && restritoEquipe(t) && !/falar com a equipe|chama(r)? (a|alguém da) equipe/i.test(t)) return diz(conv, await txt('so_responsavel_equipe'));
   if (pedeHumano(t)) return handoff(conv, { motivo: 'pedido do cliente: "' + t.slice(0, 100) + '"', cliente: cli });
   if (t && !e.id && estado.lote && estado.lote.aguardando && estado.lote.ate > Date.now() && !/\?\s*$/.test(t) && !FINANCEIRO.test(t)) return respostaLote(conv, cli, t, estado);
-  if (FINANCEIRO.test(t) && contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
   if (!t) return menuCliente(conv, nome);
   if (!iaLigada()) {
     // sem IA: pedido claro de pagamento do responsável vai direto para o Financeiro; o resto, menu

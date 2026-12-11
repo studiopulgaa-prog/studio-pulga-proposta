@@ -1,5 +1,5 @@
 -- Material enviado ao suporte → Drive do cliente (03/12/2026, fase B)
--- Rodar DEPOIS de db/2026-12-03_kb_respostas.sql (as listas abaixo incluem os itens daquele arquivo).
+-- Rodar DEPOIS de db/2026-12-03_kb_respostas.sql. As listas abaixo já incluem as tabelas e alertas dos SQLs de 11/12 (equipe e pendências).
 -- Só ADIÇÕES: tabela wa_midias (fila de fotos/vídeos/documentos de números verificados), tabela wa_drive_dias
 -- (pastas Stories/AAAA-MM-DD já criadas no Drive + CONTEXTO.txt do dia) e dois tipos de alerta novos.
 -- Acesso como o resto do WhatsApp: RLS ligada, nada para anon/authenticated; o servidor usa as funções wa_* com EMAIL_SECRET.
@@ -51,11 +51,11 @@ revoke all on public.wa_drive_dias from anon, authenticated;
 -- ===== novos tipos de alerta: pasta do Drive não cadastrada / não consegui salvar no Drive
 alter table public.wa_alertas drop constraint if exists wa_alertas_tipo_check;
 alter table public.wa_alertas add constraint wa_alertas_tipo_check check (tipo in ('handoff', 'bloqueio', 'ia_falhou', 'limite_ia', 'pausa', 'd10', 'd60', 'novo_numero', 'asaas_vinculo', 'erro_envio',
-  'plano_a_confirmar', 'contrato', 'fora_do_plano', 'duvida_plano', 'urgencia', 'drive_pasta', 'drive_falhou'));
+  'plano_a_confirmar', 'contrato', 'fora_do_plano', 'duvida_plano', 'urgencia', 'drive_pasta', 'drive_falhou', 'autorizacao', 'audio'));
 
 -- ===== acesso pelas funções wa_*
 create or replace function public._wa_tabela_ok(t text) returns boolean language sql immutable as $$
-  select t = any (array['wa_clientes','wa_contatos','wa_codigos','wa_conversas','wa_mensagens','wa_regua_envios','wa_config','wa_alertas','wa_uso_ia','wa_eventos','onboarding_senhas','wa_push','wa_notas','planos_regras','kb_respostas','wa_midias','wa_drive_dias']);
+  select t = any (array['wa_clientes','wa_contatos','wa_codigos','wa_conversas','wa_mensagens','wa_regua_envios','wa_config','wa_alertas','wa_uso_ia','wa_eventos','onboarding_senhas','wa_push','wa_notas','planos_regras','kb_respostas','wa_midias','wa_drive_dias','wa_autorizacoes','os_pendencias']);
 $$;
 revoke all on function public._wa_tabela_ok(text) from public, anon, authenticated;
 

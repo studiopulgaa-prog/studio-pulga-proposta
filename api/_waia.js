@@ -105,7 +105,7 @@ DADOS DO SISTEMA (confiáveis; use só estes):
 ${JSON.stringify({ cliente: contexto.cliente, plano_do_cliente: contexto.plano ? (contexto.plano.conhecido ? contexto.plano.regras : 'desconhecido') : 'desconhecido', financeiro: contexto.financeiro, dentro_do_horario: contexto.dentro_horario, agora: contexto.agora, avisos: contexto.avisos }, null, 0)}
 ${baseEExcecoes(contexto)}
 ${regrasDoPlano(contexto.plano)}
-${contexto.cliente && contexto.cliente.perfil !== 'responsavel' ? '\nATENÇÃO: este número NÃO é do responsável. Não fale de valores, cobranças, pagamentos ou contrato; diga que esse assunto é só com o responsável.' : ''}
+${contexto.cliente && contexto.cliente.perfil !== 'responsavel' ? '\nATENÇÃO: este número é da EQUIPE do cliente, não do responsável. Pode tratar de gravação, envio de material, aprovação de stories, prazos e dúvidas do plano SEM valores. NÃO fale de financeiro, boletos, pix, valores, contrato, cancelamento, renovação, multa nem de dados do responsável (nome, e-mail, telefone): diga que esse assunto é só com o responsável e ofereça chamar alguém da equipe do studio (se a pessoa pedir, acao handoff).' : ''}
 ${contexto.cliente && contexto.cliente.status === 'pausado' ? '\nO cliente está com os serviços PAUSADOS por pagamento em aberto. Se o assunto for entrega ou gravação, explique com leveza e ofereça o link de pagamento (só para o responsável).' : ''}`;
   // histórico vira mensagens alternadas; o texto do cliente fica marcado como conversa
   const msgs = [];

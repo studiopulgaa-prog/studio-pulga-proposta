@@ -549,10 +549,10 @@
     // abas
     var tabs = E('div', 'os-tabs'); tabs.setAttribute('role', 'tablist'); w.appendChild(tabs);
     var corpo = E('div'); corpo.setAttribute('role', 'tabpanel'); w.appendChild(corpo);
-    [['geral', 'Visão geral'], ['conversas', 'Conversas'], ['fin', 'Financeiro'], ['proposta', 'Proposta/Contrato'], ['onb', 'Onboarding'], ['arq', 'Arquivos'], ['notas', 'Anotações' + (r.notas.length ? ' (' + r.notas.length + ')' : '')]].forEach(function (x) {
+    [['geral', 'Visão geral'], ['equipe', 'Equipe do cliente'], ['conversas', 'Conversas'], ['fin', 'Financeiro'], ['proposta', 'Proposta/Contrato'], ['onb', 'Onboarding'], ['arq', 'Arquivos'], ['notas', 'Anotações' + (r.notas.length ? ' (' + r.notas.length + ')' : '')]].forEach(function (x) {
       var b = B(FC.aba === x[0] ? 'on' : '', x[1], function () { FC.aba = x[0]; ficha(); }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', FC.aba === x[0] ? 'true' : 'false'); tabs.appendChild(b);
     });
-    ({geral: abaGeral, conversas: abaConversas, fin: abaFin, proposta: abaProposta, onb: abaOnb, arq: abaArq, notas: abaNotas})[FC.aba](corpo, r);
+    ({geral: abaGeral, equipe: abaEquipe, conversas: abaConversas, fin: abaFin, proposta: abaProposta, onb: abaOnb, arq: abaArq, notas: abaNotas})[FC.aba](corpo, r);
   }
   function dl(box, pares) { var d = E('dl', 'os-dl'); pares.forEach(function (p) { if (p[1] == null || p[1] === '') return; d.appendChild(E('dt', null, p[0])); d.appendChild(E('dd', null, p[1])); }); box.appendChild(d); }
   var TL = {msg_in: ['', 'Mensagem do cliente'], msg_out: ['br', 'Mensagem enviada'], comentario: ['al', 'Comentário interno'], nota: ['al', 'Anotação'], pagamento: ['ok', 'Pagamento'], regua: ['', 'Cobrança'], alerta: ['er', 'Alerta'], proposta: ['br', 'Proposta']};
@@ -737,6 +737,35 @@
     var c = r.cliente; if (!c.drive_url && !c.manual_gravacao_url) { vazio(w, 'Nenhum link de arquivos.', EU() === 'isaque' ? 'Edite o cadastro para incluir o Drive e o manual de gravação.' : ''); return; }
     var L = E('div', 'os-list'); w.appendChild(L);
     [[c.drive_url, 'Pasta no Drive'], [c.manual_gravacao_url, 'Manual de gravação']].forEach(function (x) { if (!x[0]) return; var a = E('a', 'os-li'); a.href = x[0]; a.target = '_blank'; a.rel = 'noopener noreferrer'; var g = E('div', 'g'); g.appendChild(E('b', null, x[1])); g.appendChild(E('span', null, x[0])); a.appendChild(g); L.appendChild(a); });
+  }
+  // equipe do cliente: responsável(is) + colaboradores que falam com o suporte pelo WhatsApp
+  function abaEquipe(w, r) {
+    var c = r.cliente, ju = EU() === 'ju';
+    var f = E('div', 'card os-eq-f'); f.appendChild(E('b', null, 'Adicionar pessoa da equipe do cliente'));
+    f.appendChild(E('p', 'os-eq-p', 'Entra já verificada como equipe: fala de gravação, material, stories, prazos e plano. Financeiro, contrato e cancelamento ficam só com o responsável.'));
+    var cpo = function (rot, ph, max, tipo) { var l = E('label', 'os-eq-l'); l.appendChild(E('span', null, rot)); var i = E('input', 'inp'); i.type = tipo || 'text'; i.placeholder = ph; i.maxLength = max; l.appendChild(i); f.appendChild(l); return i; };
+    var iN = cpo('Nome', 'Ex.: Bia', 80), iC = cpo('Cargo', 'Ex.: social media', 80), iT = cpo('WhatsApp', 'DDD + número', 20, 'tel');
+    var bt = BI('os-btn pri', 'plus', 'Adicionar à equipe', function () {
+      if (!iN.value.trim()) return iN.focus(); if (iT.value.replace(/\D/g, '').length < 10) { msg('WhatsApp inválido (DDD + número).', true); return iT.focus(); }
+      bt.disabled = true;
+      wa('equipe_salvar', {cliente_id: c.id, nome: iN.value.trim(), cargo: iC.value.trim(), telefone: iT.value}).then(function (x) { bt.disabled = false; if (!x.ok) return msg(x.erro || 'erro', true); msg('Pessoa adicionada à equipe.'); osFicha(c.id); });
+    }); f.appendChild(bt); w.appendChild(f);
+    var grupo = function (titulo, L, resp) {
+      var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, titulo)); hd.appendChild(E('span', null, String(L.length))); w.appendChild(hd);
+      var box = E('div', 'os-list'); w.appendChild(box);
+      if (!L.length) { vazio(box, resp ? 'Nenhum responsável cadastrado.' : 'Ninguém da equipe do cliente ainda.'); return; }
+      L.forEach(function (x) {
+        var row = li((x.nome || 'Sem nome') + (x.cargo ? ' · ' + x.cargo : ''), fmtTel(x.telefone), null, E('span', 'os-b ' + (x.ativo === false ? '' : x.verificado ? 'ok' : 'al'), x.ativo === false ? 'Desativado' : x.verificado ? 'Verificado' : 'Não verificado'));
+        var ac = E('div', 'os-eq-ac');
+        var faz = function (acao, ok) { return function () { wa(acao, {id: x.id}).then(function (y) { if (!y.ok) return msg(y.erro || 'erro', true); msg(ok); osFicha(c.id); }); }; };
+        if (!resp && !ju && x.ativo !== false) ac.appendChild(B('os-btn sm', 'Tornar responsável', faz('contato_promover', 'Agora é responsável.')));
+        if (!resp || !ju) ac.appendChild(x.ativo === false ? B('os-btn sm', 'Reativar', faz('contato_reativar', 'Reativado.')) : B('os-btn sm', 'Desativar', faz('contato_desativar', 'Desativado: não fala mais com o suporte.')));
+        if (ac.childNodes.length) row.appendChild(ac);
+        box.appendChild(row);
+      });
+    };
+    grupo('Responsável(is)', r.contatos.filter(function (x) { return x.perfil === 'responsavel'; }), true);
+    grupo('Equipe do cliente', r.contatos.filter(function (x) { return x.perfil !== 'responsavel'; }), false);
   }
   function abaNotas(w, r) {
     if (!r.sql) { erro(w, 'Falta rodar o SQL do Studio OS no Supabase para usar as anotações.'); return; }

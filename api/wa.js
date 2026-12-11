@@ -145,7 +145,7 @@ function validarCliente(c, fichaNova) {
 // a Ju (perfil atendimento) não acessa Ajustes, Financeiro detalhado nem o cadastro (CNPJ/e-mail definem quem vê o financeiro)
 const SO_ISAQUE = new Set(['config', 'config_salvar', 'templates', 'templates_criar', 'teste_envio', 'senhas', 'senha_salvar', 'senha_remover', 'cobranca', 'regua_pular', 'regua_simular',
   'cliente_status', 'cliente_salvar', 'contato_salvar', 'contato_acao', 'asaas_buscar', 'clientes', 'financeiro', 'metas_get', 'metas_salvar',
-  'planos_regras', 'planos_regras_salvar', 'plano_definir', 'clicksign_buscar', 'cliente_confirmar', 'kb_lista', 'kb_salvar', 'kb_excluir', 'excecoes_salvar']);
+  'planos_regras', 'planos_regras_salvar', 'plano_definir', 'clicksign_buscar', 'cliente_confirmar', 'kb_lista', 'kb_salvar', 'kb_excluir', 'excecoes_salvar', 'contato_promover']);
 
 async function admin(req, res, b) {
   const S = await sessao(req);
@@ -178,6 +178,33 @@ async function admin(req, res, b) {
         return res.json({ ...r, ia: { ligada: iaLigada(), ia_ativa: process.env.IA_ATIVA === 'true', chave: !!process.env.ANTHROPIC_API_KEY, ...c, padrao: IA_PADRAO, modelos: Object.keys(MODELOS).map((k) => ({ id: k, nome: MODELOS[k].nome })), gasto_usd: Number(uso.custo_usd || 0), limite_usd: limiteMensal() } });
       }
       case 'kb_salvar': return res.json(await KB.kbSalvar(u, b.item));
+      // ----- equipe do cliente (aba da ficha): cadastrar colaborador já verificado, promover (só Isaque), desativar/reativar
+      case 'equipe_salvar': {
+        if (!UUID.test(String(b.cliente_id || ''))) return res.json({ ok: false, erro: 'cliente' });
+        const cli = await um('wa_clientes', { id: b.cliente_id }); if (!cli) return res.json({ ok: false, erro: 'cliente não encontrado' });
+        const nome = txt(b.nome, 80), cargo = txt(b.cargo, 80) || null, tel = normTel(b.telefone);
+        if (!nome) return res.json({ ok: false, erro: 'informe o nome' });
+        if (!tel) return res.json({ ok: false, erro: 'WhatsApp inválido (DDD + número)' });
+        const ja = await um('wa_contatos', { telefone: tel });
+        if (ja && ja.cliente_id && ja.cliente_id !== cli.id && ja.ativo) return res.json({ ok: false, erro: 'este número já está em outro cliente' });
+        if (ja && ja.cliente_id === cli.id && ja.perfil === 'responsavel') return res.json({ ok: false, erro: 'este número já é responsável deste cliente' });
+        const dados = { cliente_id: cli.id, nome, perfil: 'equipe', verificado_em: agoraIso(), tentativas_codigo: 0, bloqueado_ate: null, ativo: true };
+        let ct;
+        try { ct = ja ? await upd('wa_contatos', { id: ja.id }, { ...dados, cargo }) : await ins('wa_contatos', { ...dados, telefone: tel, cargo }); }
+        catch (e) { ct = ja ? await upd('wa_contatos', { id: ja.id }, dados) : await ins('wa_contatos', { ...dados, telefone: tel }); }   // antes do SQL da parte 2 (sem cargo)
+        await OS.notaAdd(u, cli.id, `${nome}${cargo ? ' (' + cargo + ')' : ''} cadastrado(a) na equipe do cliente: WhatsApp final ${tel.slice(-4)}.`).catch(() => null);
+        return res.json({ ok: true, contato: ct });
+      }
+      case 'contato_promover': case 'contato_desativar': case 'contato_reativar': {
+        if (!UUID.test(String(b.id || ''))) return res.json({ ok: false, erro: 'id' });
+        const ct = await um('wa_contatos', { id: b.id }); if (!ct || !ct.cliente_id) return res.json({ ok: false, erro: 'contato não encontrado' });
+        if (a !== 'contato_promover' && ct.perfil === 'responsavel' && u !== 'isaque') return res.json({ ok: false, erro: 'só o Isaque altera um responsável' });
+        const set = a === 'contato_promover' ? { perfil: 'responsavel' } : { ativo: a === 'contato_reativar' };
+        const r = await upd('wa_contatos', { id: ct.id }, set);
+        const fim = ct.telefone.slice(-4);
+        await OS.notaAdd(u, ct.cliente_id, a === 'contato_promover' ? `WhatsApp final ${fim} (${ct.nome || 'sem nome'}) promovido a responsável.` : `WhatsApp final ${fim} (${ct.nome || 'sem nome'}) ${a === 'contato_reativar' ? 'reativado' : 'desativado'} no suporte.`).catch(() => null);
+        return res.json({ ok: true, contato: r });
+      }
       // ----- "Sugerir resposta" para os grupos (Isaque e Ju): nada é enviado, só aparece para copiar
       case 'sugerir': {
         if (!UUID.test(String(b.cliente_id || ''))) return res.json({ ok: false, erro: 'escolha o cliente' });
