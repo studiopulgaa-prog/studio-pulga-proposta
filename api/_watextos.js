@@ -144,7 +144,6 @@ se perguntarem se é robô: "sou a assistente virtual do studio pulga, a equipe 
 // As imagens ficam em /img/suporte/. Se o arquivo não existir, vai só o texto.
 export const DICAS_MENU = [
   { id: 'd_iphone', titulo: 'Câmera do iPhone', descricao: 'passo a passo com prints', chave: 'camera_iphone', passos: 'iphone' },
-  { id: 'd_android', titulo: 'Câmera do Android', descricao: '4K 30 fps, 9:16, grade e HDR', chave: 'camera_android', passos: 'android' },
   { id: 'd_rolo', titulo: 'Achar o vídeo no rolo', descricao: 'onde ficam os vídeos gravados', chave: 'rolo_camera', img: 'rolo-camera.png' },
   { id: 'd_lente', titulo: 'Limpar a lente', descricao: 'imagem nítida, sem mancha', chave: 'limpar_lente', img: 'limpar-lente.png' },
   { id: 'd_luz', titulo: 'Luz natural', descricao: 'janela, contraluz e horário', chave: 'luz_natural' },
