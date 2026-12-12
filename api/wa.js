@@ -276,6 +276,18 @@ async function admin(req, res, b) {
         await OS.notaAdd(u, ct.cliente_id, a === 'contato_promover' ? `WhatsApp final ${fim} (${ct.nome || 'sem nome'}) promovido a responsável.` : `WhatsApp final ${fim} (${ct.nome || 'sem nome'}) ${a === 'contato_reativar' ? 'reativado' : 'desativado'} no suporte.`).catch(() => null);
         return res.json({ ok: true, contato: r });
       }
+      // e-mail do contato (avisos). NÃO é o e-mail dos códigos (wa_clientes.email_responsavel, só no cadastro)
+      case 'contato_email': {
+        if (!UUID.test(String(b.id || ''))) return res.json({ ok: false, erro: 'id' });
+        const ct = await um('wa_contatos', { id: b.id }); if (!ct || !ct.cliente_id) return res.json({ ok: false, erro: 'contato não encontrado' });
+        if (ct.perfil === 'responsavel' && u !== 'isaque') return res.json({ ok: false, erro: 'só o Isaque altera um responsável' });
+        if (!('email' in ct)) return res.json({ ok: false, erro: 'falta rodar o SQL db/2026-12-11_contato_email.sql no Supabase' });
+        const em = String(b.email == null ? '' : b.email).trim().toLowerCase();
+        if (em && !emailValido(em)) return res.json({ ok: false, erro: 'e-mail inválido' });
+        const r = await upd('wa_contatos', { id: ct.id }, { email: em || null });
+        await OS.notaAdd(u, ct.cliente_id, `E-mail de ${ct.nome || 'contato'} (WhatsApp final ${ct.telefone.slice(-4)}) ${em ? 'atualizado' : 'apagado'} na equipe do cliente.`).catch(() => null);
+        return res.json({ ok: true, contato: r });
+      }
       // ----- "Sugerir resposta" para os grupos (Isaque e Ju): nada é enviado, só aparece para copiar
       case 'sugerir': {
         if (!UUID.test(String(b.cliente_id || ''))) return res.json({ ok: false, erro: 'escolha o cliente' });

@@ -382,3 +382,7 @@ button.os-pend-m:hover b{text-decoration:underline;}
 .os-tb td{vertical-align:top}
 .os-tb-r{white-space:pre-wrap;max-width:560px}
 .os-tb-d{display:block;margin-top:4px;font-size:12px;opacity:.65}
+
+.os-eq-em{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;margin:-4px 0 8px}
+.os-eq-em .inp{flex:1 1 220px;min-width:0}
+.os-eq-em .os-eq-p{flex-basis:100%;margin:0}

@@ -691,6 +691,42 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     await upd('wa_contatos', { id: contato.id }, { verificado_em: null });
     return pedirCnpj(conv, estado, 'revalidar');
   }
+  // resposta ao pedido de e-mail (salva só em wa_contatos.email; o e-mail dos códigos não muda por aqui)
+  if (estado.passo === 'email') {
+    const r = await receberEmail(conv, contato, estado, t, e);
+    if (r !== undefined) return r;
+    estado.passo = null; delete estado.email_erro;
+  }
+  const resp = await fluxoCliente(conv, cli, contato, estado, e, t, ctx);
+  await talvezPedirEmail(conv, contato, e);
+  return resp;
+}
+// ---------- e-mail do contato: pede UMA vez (de novo só depois de 30 dias) ----------
+const EMAIL_NO_TEXTO = /[^\s<>()"',;:]+@[^\s<>()"',;:]+/;
+async function receberEmail(conv, contato, estado, t, e) {
+  const achado = !e.id && t ? (t.match(EMAIL_NO_TEXTO) || [])[0] : null;
+  if (!achado) { const { email_erro, ...resto } = estado; await salvarEstado(conv, { ...resto, passo: null }); return undefined; }   // ignorou: segue a conversa e não insiste
+  const em = achado.replace(/[.!?]+$/, '').toLowerCase();
+  if (emailValido(em)) {
+    try { await upd('wa_contatos', { id: contato.id }, { email: em }); } catch (err) { console.error('email contato', err && err.message); }
+    const { email_erro, ...resto } = estado; await salvarEstado(conv, { ...resto, passo: null });
+    return diz(conv, await txt('email_ok'));
+  }
+  if (estado.email_erro) { const { email_erro, ...resto } = estado; await salvarEstado(conv, { ...resto, passo: null }); return diz(conv, await txt('email_desiste')); }   // 2º erro: não insiste
+  await salvarEstado(conv, { ...estado, email_erro: true });
+  return diz(conv, await txt('email_invalido'));
+}
+async function talvezPedirEmail(conv, contato, e) {
+  if (!contato || !('email_pedido_em' in contato) || contato.email) return;   // sem o SQL, nada acontece
+  if (e.tipo === 'sticker') return;
+  if (contato.email_pedido_em && Date.parse(contato.email_pedido_em) > Date.now() - 30 * 24 * H) return;
+  const c2 = await um('wa_conversas', { id: conv.id }); if (!c2 || c2.modo === 'humano') return;
+  const est = c2.estado_fluxo || {}; if (est.passo) return;   // outro fluxo em andamento: pede em outra hora
+  try { await upd('wa_contatos', { id: contato.id }, { email_pedido_em: agoraIso() }); } catch (err) { return; }
+  await salvarEstado(c2, { ...est, passo: 'email' });
+  await diz(c2, await txt('email_pedir'));
+}
+async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
   const nome = primeiro(contato.nome || cli.nome_contato || '');
   const hoje = diaBR();
   if (e.tipo === 'sticker') return null;

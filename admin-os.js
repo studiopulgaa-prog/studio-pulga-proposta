@@ -769,11 +769,23 @@ window.spDoc = window.spDoc || (function () {
       var box = E('div', 'os-list'); w.appendChild(box);
       if (!L.length) { vazio(box, resp ? 'Nenhum responsável cadastrado.' : 'Ninguém da equipe do cliente ainda.'); return; }
       L.forEach(function (x) {
-        var row = li((x.nome || 'Sem nome') + (x.cargo ? ' · ' + x.cargo : ''), fmtTel(x.telefone), null, E('span', 'os-b ' + (x.ativo === false ? '' : x.verificado ? 'ok' : 'al'), x.ativo === false ? 'Desativado' : x.verificado ? 'Verificado' : 'Não verificado'));
+        var row = li((x.nome || 'Sem nome') + (x.cargo ? ' · ' + x.cargo : ''), fmtTel(x.telefone) + (x.sql_email ? ' · ' + (x.email || 'sem e-mail') : ''), null, E('span', 'os-b ' + (x.ativo === false ? '' : x.verificado ? 'ok' : 'al'), x.ativo === false ? 'Desativado' : x.verificado ? 'Verificado' : 'Não verificado'));
         var ac = E('div', 'os-eq-ac');
         var faz = function (acao, ok) { return function () { wa(acao, {id: x.id}).then(function (y) { if (!y.ok) return msg(y.erro || 'erro', true); msg(ok); osFicha(c.id); }); }; };
         if (!resp && !ju && x.ativo !== false) ac.appendChild(B('os-btn sm', 'Tornar responsável', faz('contato_promover', 'Agora é responsável.')));
         if (!resp || !ju) ac.appendChild(x.ativo === false ? B('os-btn sm', 'Reativar', faz('contato_reativar', 'Reativado.')) : B('os-btn sm', 'Desativar', faz('contato_desativar', 'Desativado: não fala mais com o suporte.')));
+        var fe = null;
+        if (x.sql_email && (!resp || !ju)) ac.appendChild(B('os-btn sm', 'Editar e-mail', function () {
+          if (fe) { fe.remove(); fe = null; return; }
+          fe = E('div', 'os-eq-em'); var ie = E('input', 'inp'); ie.type = 'email'; ie.maxLength = 200; ie.placeholder = 'nome@empresa.com.br'; ie.value = x.email || ''; ie.setAttribute('aria-label', 'E-mail de ' + (x.nome || 'contato'));
+          var bs = B('os-btn sm pri', 'Salvar e-mail', function () {
+            var v = ie.value.trim(); if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { msg('E-mail inválido.', true); return ie.focus(); }
+            bs.disabled = true;
+            wa('contato_email', {id: x.id, email: v}).then(function (y) { bs.disabled = false; if (!y.ok) return msg(y.erro || 'erro', true); msg(v ? 'E-mail salvo.' : 'E-mail apagado.'); osFicha(c.id); });
+          });
+          fe.appendChild(ie); fe.appendChild(bs); fe.appendChild(E('span', 'os-eq-p', 'Só para avisos. O e-mail dos códigos de verificação é o do cadastro do cliente.'));
+          box.insertBefore(fe, row.nextSibling); ie.focus();
+        }));
         if (ac.childNodes.length) row.appendChild(ac);
         box.appendChild(row);
       });
