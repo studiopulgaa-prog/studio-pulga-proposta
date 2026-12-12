@@ -34,7 +34,7 @@ export function resumoParaIA(r) {
     if (pend.has(k) || r[k] == null) { aConfirmar.push(CAMPOS[k]); continue; }
     let v = r[k];
     if (BOOL.includes(k)) v = v ? 'incluso' : 'não incluso';
-    else if (k === 'stories') v = { nenhum: 'não incluso', repost: 'repost / stories do dia a dia (não ilimitados)', ilimitados: 'ilimitados' }[v] + (r.stories_obs ? ' — ' + r.stories_obs : '');
+    else if (k === 'stories') v = (v !== 'nenhum' && r.stories_obs) ? r.stories_obs : { nenhum: 'não incluso', repost: 'repost / stories do dia a dia', ilimitados: 'ilimitados' }[v] + (r.stories_obs ? ' — ' + r.stories_obs : '');
     else if (NUM.includes(k)) v = Number(v);
     ok[CAMPOS[k]] = v;
   }

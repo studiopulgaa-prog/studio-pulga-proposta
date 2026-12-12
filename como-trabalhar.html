@@ -93,7 +93,7 @@
     ['diarias_mes', 'Diárias de captação por mês', function (v) { return v + (Number(v) === 1 ? ' diária' : ' diárias'); }],
     ['horas_por_diaria', 'Duração da diária', function (v) { return 'até ' + String(v).replace('.', ',') + 'h'; }],
     ['posts_feed_semana', 'Posts no feed', function (v) { return Number(v) === 0 ? 'não inclui' : String(v).replace('.', ',') + ' por semana'; }],
-    ['stories', 'Stories', function (v) { return {nenhum: 'não inclui', repost: 'repost do que você envia', ilimitados: 'ilimitados'}[v] || ''; }],
+    ['stories', 'Stories', function (v, p) { if (v !== 'nenhum' && p && p.stories_obs) return p.stories_obs; return {nenhum: 'não inclui', repost: 'repost do que você envia', ilimitados: 'ilimitados'}[v] || ''; }],
     ['design', 'Design gráfico (convite, placa, folder…)', null],
     ['artes_tematicas', 'Artes de datas, feriados e aniversários', null],
     ['drone', 'Drone', null],
@@ -119,7 +119,7 @@
       P.forEach(function (p) {
         var v = p[l[0]], td = E('td'); td.setAttribute('data-p', CURTO[p.plano] || p.nome);
         if (v === null || v === undefined) { td.textContent = 'consulte'; td.className = 'nao'; temVazio = true; }
-        else if (l[2]) td.textContent = l[2](v);
+        else if (l[2]) td.textContent = l[2](v, p);
         else { td.textContent = v ? 'inclui' : 'não inclui'; td.className = v ? 'sim' : 'nao'; }
         r.appendChild(td);
       });

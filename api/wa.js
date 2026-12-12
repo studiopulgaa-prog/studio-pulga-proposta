@@ -540,6 +540,7 @@ async function comoTrabalhar(req, res) {
     planos = (await PL.regrasTodas()).map((p) => {
       const ac = Array.isArray(p.a_confirmar) ? p.a_confirmar : [], o = { plano: p.plano, nome: p.nome };
       for (const c of COMO_CAMPOS) o[c] = ac.includes(c) ? null : (p[c] === undefined ? null : p[c]);
+      o.stories_obs = ac.includes('stories') ? null : (p.stories_obs || null);   // texto dos stories (ex.: até 4 por dia)
       return o;
     });
   } catch (e) { /* sem a tabela de planos */ }

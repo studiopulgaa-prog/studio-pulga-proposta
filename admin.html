@@ -794,13 +794,14 @@ var diasSel = 2;
 var iS = [], niS = [], _lista = [];
 
 var ITENS_DEF = [
-  ['Stories diários (até 4 por dia)','Acompanhamento de repost','Diálogo constante com o cliente','Curadoria de imagem e identidade visual','Reunião mensal de resultados e alinhamento','Interação pontual com o público','Calendário mensal de postagens','Relatório mensal de métricas','Gestor de marca para curadoria visual'],
-  ['Análise semanal de desempenho','Postagens semanais no feed','Uma diária mensal de captação','Curadoria de imagem e identidade visual com gestor de marca','Interação com o público + repost','Calendário mensal de conteúdos via app'],
-  ['Estudo de marca e rebranding completo','Stories ilimitados','Cobertura com drone','Duas diárias mensais (conteúdos ilimitados)','Curadoria e prova social','Designer gráfico incluso','Fotos oficiais de projetos entregues','Diárias autônomas em escritório ou obra']
+  ['1 diária de captação por mês de até 2 h','Até 3 conteúdos gravados de até 1 min','2 postagens no feed por mês','Diálogo constante com o cliente','Curadoria de imagem e identidade visual (capa dos vídeos)','Reunião mensal de resultados e alinhamento','Interação pontual com o público (repost quando marcam)','Calendário mensal pelo app','Relatório mensal de métricas','2 revisões por material'],
+  ['1 diária mensal de captação de até 3 h (conteúdos limitados)','1 postagem no feed por semana','Stories diários de até 4 por dia, com acompanhamento e repost','Interação com o público','Calendário mensal de conteúdos','Artes de datas comemorativas, feriados, aniversários e avisos (ex.: escritório fechado)','Curadoria de imagem e identidade visual com gestor de marca (capa)'],
+  ['Estudo de marca e rebranding completo','Stories diários com curadoria (até 10 por dia)','Cobertura com drone','2 diárias mensais de captação de até 3 h','2 postagens no feed por semana','Curadoria e prova social','Designer gráfico incluso','Fotos oficiais de projetos entregues','Diárias autônomas em escritório ou obra','Planejamento estratégico']
 ];
+// planos revisados em 12/12/2026 (fonte: tabela planos_regras). Propostas já enviadas levam os itens no link e não mudam.
 var NI_DEF = [
-  ['Análise semanal de desempenho','Diária mensal de captação','Postagens semanais no feed'],
-  ['Estudo de marca e rebranding','Stories ilimitados ~ Drone ~ Design gráfico','Diárias autônomas em escritório/obra'],
+  ['Stories','Análise semanal','Postagem semanal no feed','Drone','Design gráfico','Diárias autônomas em escritório ou obra'],
+  ['Análise semanal','Estudo de marca e rebranding','Stories além de 4 por dia','Drone','Design gráfico (convite, vaga, placa de obra, folder e impressos são orçados à parte)','Diárias autônomas em escritório ou obra'],
   []
 ];
 
@@ -1456,15 +1457,15 @@ function c3Defaults() {
     ]},
     rc:{on:true, tit:'Avulso é pontual. Recorrente é constância.',
       comp:[{l:'Frequência',a:'Quando você contrata',r:'Todo mês'},
-            {l:'Legenda pronta para cada vídeo',a:'Não incluso',r:'Incluso'},
+            {l:'Legenda básica para cada vídeo',a:'Não incluso',r:'Incluso'},
             {l:'Tabela mensal de postagem por WhatsApp',a:'Não incluso',r:'Incluso'},
             {l:'Grupo com o videomaker em horário comercial',a:'Não incluso',r:'Incluso'},
             {l:'Agenda fixa de captação',a:'Não incluso',r:'Incluso'},
             {l:'Edição com 1 ajuste por vídeo',a:'Não incluso',r:'Incluso'},
             {l:'Compromisso',a:'Nenhum',r:'Mínimo de 3 meses'}],
       plano:S('p','recorrente-poltrona','Plano de entrada',{apoio:'R$ 990 por mês, com captação mensal e vídeos editados.', modo:'um',
-        inclui:['1 captação por mês de até 2 h','3 vídeos de até 1 min ou 4 de até 30 s','Legenda pronta para cada vídeo','Tabela mensal de postagem por WhatsApp','Grupo com o videomaker em horário comercial','Edição simples com 1 ajuste por vídeo','Quem posta é o cliente'],
-        nao:['Drone','Horário adicional','Vídeo adicional','Gestão de perfil'],
+        inclui:['1 captação por mês de até 2 h','3 vídeos de até 1 min ou 4 de até 30 s','Legenda básica para cada vídeo','Tabela mensal de postagem por WhatsApp','Grupo com o videomaker em horário comercial','Edição simples com 1 ajuste por vídeo','Quem posta é o cliente'],
+        nao:['Roteiro pronto','Foto de capa','Drone','Horário adicional','Vídeo adicional','Gestão de perfil'],
         comb:['Mínimo de 3 meses','Pagamento antecipado até o dia 5'],
         ops:[I('Plano de entrada',990,'mensal',{tag:'Ponto de partida'})],
         extras:[I('Hora adicional de captação, com 2 vídeos de 30 s',290,'unidade',{rot:'por hora'}),I('Vídeo extra de 30 s',150,'unidade',{rot:'por vídeo'}),I('Vídeo extra de 1 min',220,'unidade',{rot:'por vídeo'}),
