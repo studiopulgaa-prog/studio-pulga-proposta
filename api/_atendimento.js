@@ -12,7 +12,7 @@ import { abertosDoCliente, pixCopiaCola, notaFiscal, ultimosPagos, brl, dataBR, 
 import { pushMensagem, notificar, previaSegura } from './_push.js';
 import { planoDoCliente } from './_planos.js';
 import * as DR from './_drive.js';
-import { DICAS_MENU, DICAS_PADRAO, PASSOS_CAMERA, MENU_PADRAO, MENU_CLIENTE, MENU_VISITANTE, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, SITE_STUDIO, COMO_TRABALHAR_URL } from './_watextos.js';
+import { DICAS_MENU, DICAS_PADRAO, PASSOS_CAMERA, MENU_FINANCEIRO, MENU_PADRAO, MENU_CLIENTE, MENU_VISITANTE, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, SITE_STUDIO, COMO_TRABALHAR_URL } from './_watextos.js';
 
 const H = 3600 * 1000;
 const REVALIDAR_DIAS = 90;
@@ -94,7 +94,7 @@ export async function horarioTexto() {
   return `${dias}, das ${h.inicio ?? 9}h às ${h.fim ?? 18}h`;
 }
 const SAUDACAO_SO = /^(oi+e*|ola|olá|oie+|bom dia|boa tarde|boa noite|hello+u*|hey|e ai|eai|tudo bem\??|td bem\??|menu|inicio|início|opcoes|opções)[!.?\s]*$/i;
-const FINANCEIRO = /(pag|boleto|pix|venc|nota fiscal|\bnf\b|fatura|cobran|valor|mensalidade|atras|juros|multa|comprovante)/i;
+const FINANCEIRO = /(financeir|pag|boleto|pix|venc|nota fiscal|\bnf\b|fatura|cobran|valor|mensalidade|atras|juros|multa|comprovante)/i;
 
 // ---------- leitura do estado ----------
 async function contatoDoTelefone(tel) {
@@ -248,6 +248,20 @@ async function financeiro(conv, cli, contato) {
   const pix = await pixCopiaCola(r.lista[0].id);
   if (pix) { await diz(conv, 'se preferir, o pix copia e cola da primeira é este:'); await diz(conv, pix); }
   return diz(conv, 'se já pagou, me manda o comprovante por aqui. desconto, parcelamento ou mudar o vencimento é com a equipe, é só pedir 🫂');
+}
+// submenu do Financeiro: 2ª via, Pix, vencimento
+async function menuFinanceiro(conv) {
+  return lista(conv.telefone, { corpo: await txt('fin_menu'), botao: 'ver opções', itens: MENU_FINANCEIRO }, op(conv, 'menu'));
+}
+async function pixFinanceiro(conv, cli, contato) {
+  if (!contato || contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
+  if (!asaasConfigurado() || !cli.asaas_customer_id) return financeiro(conv, cli, contato);
+  const r = await abertosDoCliente(cli.asaas_customer_id);
+  if (!r.ok || !r.lista.length) return financeiro(conv, cli, contato);
+  const pix = await pixCopiaCola(r.lista[0].id);
+  if (!pix) return financeiro(conv, cli, contato);
+  await diz(conv, `o pix copia e cola de ${brl(r.lista[0].valor)} (vence ${dataBR(r.lista[0].vencimento)}) é este:`, 'menu');
+  return diz(conv, pix);
 }
 async function enviarLinkPagamento(conv, cli, contato) {
   if (!contato || contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
@@ -424,10 +438,19 @@ const CEL_ACAO = /(configur|regul|melhor qualidade|qualidade m[aá]xima|mais qua
 const CEL_OBJ = /(celular|c[aâ]mera|telefone|aparelho|iphone|android|samsung|galaxy|motorola|xiaomi|redmi)/i;
 const MARCA_IOS = /\b(iphone|ios|apple)\b/i, MARCA_AND = /\b(android|samsung|galaxy|motorola|moto g|xiaomi|redmi|poco)\b/i;
 const DICAS_DIRETAS = ['estabilidade', 'luz_natural', 'audio_microfone', 'limpar_lente', 'camera_iphone', 'camera_android'];
-export async function regraDireta(t, { perfil, base }) {
+// testes de 12/12: financeiro curto abre o submenu; sábado tem gravação com valor adicional; análise semanal não existe; V1 e roteiro
+const FIN_CURTO = /^\s*(o\s+|meu\s+|ver\s+(o\s+)?)?(financeiro|boletos?|pagamentos?|pagar|pix|2a via|2ª via|segunda via)\s*[?!.]*\s*$/i;
+const SABADO = /s[aá]bado/i, SABADO_GRAVA = /(grav|capta|di[aá]ria|film|fotograf|sess[aã]o de fotos?)/i;
+const ANALISE = /an[aá]lise (semanal|da semana|toda semana)|relat[oó]rio semanal/i;
+const V1_ROTEIRO = /(roteiro|script|dirig|dire[cç][aã]o|direcionamento|o que (eu )?(vou |devo |tenho que )?falar|texto do v[ií]deo|quem (escreve|cria) o (conte[uú]do|texto))/i;
+export async function regraDireta(t, { perfil, base, plano = null }) {
   if (!t) return null;
   if (LOGIN_SUSPEITO.test(t)) return { tipo: 'login' };
+  if (perfil === 'responsavel' && FIN_CURTO.test(t)) return { tipo: 'fin_menu' };
   if (perfil === 'responsavel' && VENC_TROCA.test(t)) return { tipo: 'vencimento' };
+  if (ANALISE.test(t)) return { tipo: 'texto', chave: 'analise_semanal' };
+  if (SABADO.test(t) && SABADO_GRAVA.test(t)) return { tipo: 'sabado' };
+  if (plano === 'v1' && V1_ROTEIRO.test(t)) return { tipo: 'texto', chave: 'v1_roteiro' };
   const top = buscarKb(base, t, true)[0];
   if (CEL_ACAO.test(t) && CEL_OBJ.test(t)) return { tipo: 'camera', qual: MARCA_AND.test(t) && !MARCA_IOS.test(t) ? 'android' : 'iphone' };
   if (top && DICAS_DIRETAS.includes(top.r.chave) && top.s >= 4) {
@@ -438,6 +461,12 @@ export async function regraDireta(t, { perfil, base }) {
   return null;
 }
 async function aplicarRegra(conv, cli, contato, t, rg) {
+  if (rg.tipo === 'fin_menu') return menuFinanceiro(conv);
+  if (rg.tipo === 'texto') return diz(conv, await txt(rg.chave));
+  if (rg.tipo === 'sabado') {
+    await diz(conv, await txt('sabado_gravacao'));
+    return handoff(conv, { motivo: `gravação no sábado (valor adicional, conforme disponibilidade): "${t.slice(0, 100)}"`, cliente: cli });
+  }
   if (rg.tipo === 'login') {
     const k = await kbPorChave('login_instagram');
     await alerta('urgencia', { cliente_id: cli.id, conversa_id: conv.id, resumo: `URGENTE login no instagram (${cli.nome}): "${String(t).slice(0, 140)}"` });
@@ -748,7 +777,13 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
 
   switch (e.id) {
     case 'm_plano': return diz(conv, 'me conta sua dúvida sobre o plano ou o conteúdo 💫');
-    case 'm_fin': return financeiro(conv, cli, contato);
+    case 'm_fin': return contato.perfil === 'responsavel' ? menuFinanceiro(conv) : diz(conv, await txt('so_responsavel'));
+    case 'f_2via': return financeiro(conv, cli, contato);
+    case 'f_pix': return pixFinanceiro(conv, cli, contato);
+    case 'f_venc':
+      if (contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
+      await diz(conv, await txt('vencimento_dias'));
+      return handoff(conv, { motivo: 'quer trocar o dia de vencimento (menu Financeiro)', cliente: cli });
     case 'm_grav': return gravacao(conv, cli);
     case 'm_mat': return material(conv, cli);
     case 'm_dicas': return dicasMenu(conv);
@@ -767,7 +802,7 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
   if (!t) return menuCliente(conv, nome);
   {
     const baseCli = (await kbAtiva(cli.plano_status === 'a_confirmar' ? null : cli.plano)).filter((r) => r.chave !== 'visitante_sobre');
-    const rg = await regraDireta(t, { perfil: contato.perfil, base: baseCli });
+    const rg = await regraDireta(t, { perfil: contato.perfil, base: baseCli, plano: cli.plano_status === 'a_confirmar' ? null : cli.plano });
     if (rg) return aplicarRegra(conv, cli, contato, t, rg);
   }
   if (!iaLigada()) {
@@ -832,7 +867,10 @@ async function simular(pergunta, { perfil, plano, cliente }) {
   if (contato.perfil !== 'responsavel' && restritoEquipe(t) && !/falar com a equipe/i.test(t)) return junta({ resposta: await txt('so_responsavel_equipe'), origem: 'menu', detalhe: 'regra: equipe não trata esse assunto' + ref });
   if (pedeHumano(t)) return handoffTxt();
   const base = (await kbAtiva(cli.plano_status === 'a_confirmar' ? null : cli.plano)).filter((r) => r.chave !== 'visitante_sobre').filter((r) => contato.perfil === 'responsavel' || !['atraso_pagamento', 'cancelamento', 'segunda_via'].includes(r.chave));
-  const rg = await regraDireta(t, { perfil: contato.perfil, base });
+  const rg = await regraDireta(t, { perfil: contato.perfil, base, plano: cli.plano_status === 'a_confirmar' ? null : cli.plano });
+  if (rg && rg.tipo === 'fin_menu') return junta({ resposta: (await txt('fin_menu')) + '\n' + menuTxt(MENU_FINANCEIRO), origem: 'menu', detalhe: 'regra: financeiro → menu do Financeiro (2ª via, Pix, vencimento)' + ref });
+  if (rg && rg.tipo === 'texto') return junta({ resposta: await txt(rg.chave), origem: 'menu', detalhe: 'regra: ' + ({ analise_semanal: 'análise semanal não faz parte dos planos (sem orçamento)', v1_roteiro: 'V1 e roteiro: auxílio e direção do videomaker' }[rg.chave] || rg.chave) + ref });
+  if (rg && rg.tipo === 'sabado') return junta({ resposta: (await txt('sabado_gravacao')) + '\n\n' + (await textoHandoff()), origem: 'menu', detalhe: 'regra: gravação no sábado → valor adicional + passa para a equipe' + ref });
   if (rg && rg.tipo === 'login') { const k = await kbPorChave('login_instagram'); return junta({ resposta: (k ? k.resposta + '\n\n' : '') + (await txt('login_alerta')), origem: 'menu', detalhe: 'regra: login no Instagram → alerta URGENTE + push na hora (também no recesso)' + ref }); }
   if (rg && rg.tipo === 'vencimento') { const h = await textoHandoff(); return junta({ resposta: (await txt('vencimento_dias')) + '\n\n' + h, origem: 'menu', detalhe: 'regra: troca de vencimento (10 ou 20) → passa para a equipe' + ref }); }
   if (rg && rg.tipo === 'camera') {

@@ -66,7 +66,10 @@ function regrasDoPlano(p) {
   return base + `\nPLANO DO CLIENTE: use SOMENTE "plano_do_cliente" acima (é o plano desta empresa; nunca fale de outro cliente nem de outro plano).
 - o que está em "a_confirmar_com_a_equipe": diga que vai confirmar com a equipe e use acao = confirmar_com_equipe.
 - pedido fora do plano (não está incluso ou está em "nao_inclusos"): explique com leveza que é um serviço à parte, ofereça encaminhar para um orçamento e, se o cliente quiser, use acao = orcamento (resuma o pedido em motivo_handoff). nunca dê preço.
-- não prometa nada além do que está no plano.`;
+- não prometa nada além do que está no plano.
+- análise semanal: NENHUM plano tem e ela NÃO é vendida à parte. diga só que não faz parte dos planos; nunca ofereça orçamento nem acao = orcamento para isso.
+- gravação no sábado: é possível, com valor adicional, a combinar com a equipe e conforme a disponibilidade. diga isso e use acao = handoff. nunca diga que não grava no sábado ("fim de semana sem atendimento" é sobre o atendimento, não sobre a gravação).
+- plano V1 e roteiro: nunca diga que "não tem roteiro" nem que "o studio dirige tudo". diga que na gravação o cliente tem auxílio, direcionamento, direção criativa e comandos de apoio do videomaker, e que o conteúdo dos vídeos é alinhado com ele.`;
 }
 
 // Corpo da chamada para os modelos atuais (Haiku/Sonnet 5.5):

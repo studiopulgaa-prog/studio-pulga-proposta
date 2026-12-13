@@ -33,6 +33,10 @@ export const MENU_PADRAO = {
   handoff_recesso: 'vou chamar a equipe! 🫂 estamos em recesso: a equipe volta dia {volta} e te responde assim que voltar.',
   recesso_volta: 'estamos em recesso: a equipe volta dia {volta} e te responde assim que voltar 💫',
   vencimento_dias: 'os dias de vencimento disponíveis são 10 ou 20 💌',
+  sabado_gravacao: 'dá sim! gravação no sábado é possível, com valor adicional, a combinar com a equipe e conforme a disponibilidade 💫',
+  v1_roteiro: 'na gravação você tem auxílio, direcionamento, direção criativa e comandos de apoio do videomaker; o conteúdo dos vídeos é alinhado com você 💫',
+  analise_semanal: 'a análise semanal não faz parte dos planos 💫',
+  fin_menu: 'financeiro 💌 o que você precisa?',
   email_pedir: 'pra eu deixar seu cadastro completo, qual seu e-mail? (é só pra avisos, não muda nada do contrato)',
   email_ok: 'anotado ✅ obrigada!',
   email_invalido: 'hmm, esse e-mail parece incompleto 🤔 confere e me manda de novo? se preferir, é só seguir a conversa',
@@ -74,6 +78,12 @@ export const MENU_CLIENTE = [
   { id: 'm_rec', titulo: 'Recesso e feriados', descricao: 'quando tem atendimento e prazos' },
   { id: 'm_como', titulo: 'Como trabalhamos', descricao: 'diária, prazos, revisões e aprovação' },
   { id: 'm_equipe', titulo: 'Falar com a equipe', descricao: 'chamo alguém do studio pra você' },
+];
+// submenu do Financeiro (só o responsável do contrato)
+export const MENU_FINANCEIRO = [
+  { id: 'f_2via', titulo: '2ª via do boleto', descricao: 'boletos em aberto, com o link' },
+  { id: 'f_pix', titulo: 'Pix copia e cola', descricao: 'o pix da cobrança em aberto' },
+  { id: 'f_venc', titulo: 'Mudar o vencimento', descricao: 'dias 10 ou 20, com a equipe' },
 ];
 export const MENU_VISITANTE = [
   { id: 'v_planos', titulo: 'Conhecer os planos', descricao: 'site do studio e comercial' },
