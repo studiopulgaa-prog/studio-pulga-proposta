@@ -14,7 +14,7 @@ import { processarMensagem, processarEco, cnpjValido, docValido, handoff, horari
 import { rodarRegua, eventoAsaas, hojeBR, diasDesde, simularReguaCliente } from './_regua.js';
 import { rodarAssinaturas } from './_assinaturas.js';
 import { clientePorCnpj, abertosEntre, asaasConfigurado, brl, dataBR } from './_asaas.js';
-import { iaLigada, usoDoMes, limiteMensal, MODELO, MODELOS, IA_PADRAO, iaConfig, sugerirIA } from './_waia.js';
+import { iaLigada, usoDoMes, usoPorModelo, MODELO, MODELOS, IA_PADRAO, ROTEADOR_PADRAO, iaConfig, sugerirIA } from './_waia.js';
 import * as KB from './_kb.js';
 import * as DR from './_drive.js';
 import { TEMPLATES, templateParaMeta, MANUAL_IA_PADRAO, MENU_PADRAO, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, WHATSAPP_SUPORTE_PADRAO } from './_watextos.js';
@@ -89,7 +89,7 @@ async function cronRegua(req, res) {
 }
 
 // ---------------- admin ----------------
-const CONFIG_CHAVES = ['manual_ia', 'textos_menu', 'horario', 'avisos', 'whatsapp_comercial', 'numeros_alerta', 'ia_pausa_quando_equipe_responde_horas', 'proposta_whatsapp_auto', 'push_tudo', 'regras_comuns', 'ia_modelo', 'ia_max_tokens', 'ia_max_dia'];
+const CONFIG_CHAVES = ['manual_ia', 'textos_menu', 'horario', 'avisos', 'whatsapp_comercial', 'numeros_alerta', 'ia_pausa_quando_equipe_responde_horas', 'proposta_whatsapp_auto', 'push_tudo', 'regras_comuns', 'ia_modelo', 'ia_max_tokens', 'ia_max_dia', 'ia_aberto_ligado', 'ia_max_tokens_aberto', 'ia_limite_total_usd', 'ia_limite_aberto_usd'];
 function validarConfig(chave, v) {
   switch (chave) {
     case 'manual_ia': return typeof v === 'string' && v.length >= 200 && v.length <= 20000 ? v : null;
@@ -105,6 +105,9 @@ function validarConfig(chave, v) {
     case 'ia_modelo': return MODELOS[v] ? v : null;
     case 'ia_max_tokens': { const n = Number(v); return Number.isInteger(n) && n >= 100 && n <= 1000 ? n : null; }
     case 'ia_max_dia': { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 200 ? n : null; }
+    case 'ia_aberto_ligado': return v === true || v === false ? v : null;
+    case 'ia_max_tokens_aberto': { const n = Number(v); return Number.isInteger(n) && n >= 200 && n <= 1500 ? n : null; }
+    case 'ia_limite_total_usd': case 'ia_limite_aberto_usd': { const n = Math.round(Number(v) * 100) / 100; return Number.isFinite(n) && n >= 0 && n <= 1000 ? n : null; }
     default: return null;
   }
 }
@@ -180,7 +183,7 @@ async function admin(req, res, b) {
       // ----- base de respostas do bot + IA (só Isaque)
       case 'kb_lista': {
         const r = await KB.kbTodas(); const c = await iaConfig(); const uso = await usoDoMes();
-        return res.json({ ...r, ia: { ligada: iaLigada(), ia_ativa: process.env.IA_ATIVA === 'true', chave: !!process.env.ANTHROPIC_API_KEY, ...c, padrao: IA_PADRAO, modelos: Object.keys(MODELOS).map((k) => ({ id: k, nome: MODELOS[k].nome })), gasto_usd: Number(uso.custo_usd || 0), limite_usd: limiteMensal() } });
+        return res.json({ ...r, ia: { ligada: iaLigada(), ia_ativa: process.env.IA_ATIVA === 'true', chave: !!process.env.ANTHROPIC_API_KEY, ...c, padrao: { ...IA_PADRAO, ...ROTEADOR_PADRAO }, modelos: Object.keys(MODELOS).map((k) => ({ id: k, nome: MODELOS[k].nome })), gasto_usd: Number(uso.custo_usd || 0), limite_usd: c.limite_total_usd, por_modelo: await usoPorModelo() } });
       }
       case 'kb_salvar': return res.json(await KB.kbSalvar(u, b.item));
       // ----- equipe do cliente (aba da ficha): cadastrar colaborador já verificado, promover (só Isaque), desativar/reativar
@@ -355,7 +358,7 @@ async function admin(req, res, b) {
       case 'painel': {
         const uso = await usoDoMes();
         const env = { WHATSAPP_TOKEN: !!process.env.WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID: !!process.env.WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_WABA_ID: !!process.env.WHATSAPP_WABA_ID, WHATSAPP_APP_SECRET: !!process.env.WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN: !!process.env.WHATSAPP_VERIFY_TOKEN, WHATSAPP_ATIVO: waAtivo(), TESTE_WHATSAPP: !!normTel(process.env.TESTE_WHATSAPP), ANTHROPIC_API_KEY: !!process.env.ANTHROPIC_API_KEY, IA_ATIVA: process.env.IA_ATIVA === 'true', ASAAS_API_KEY: asaasConfigurado(), ASAAS_WEBHOOK_TOKEN: !!process.env.ASAAS_WEBHOOK_TOKEN, CRON_SECRET: !!process.env.CRON_SECRET };
-        return res.json({ ok: true, env, modo: waAtivo() ? 'envio' : 'simulacao', ia: { ligada: iaLigada(), modelo: (await iaConfig()).modelo, gasto_usd: Number(uso.custo_usd || 0), chamadas: uso.chamadas || 0, limite_usd: limiteMensal() }, alertas: await contar('wa_alertas', { resolvido_em: null }), nao_lidas: await contar('wa_conversas', { 'nao_lidas>': 0 }), humano: await contar('wa_conversas', { modo: 'humano' }) });
+        return res.json({ ok: true, env, modo: waAtivo() ? 'envio' : 'simulacao', ia: { ligada: iaLigada(), modelo: (await iaConfig()).modelo, gasto_usd: Number(uso.custo_usd || 0), chamadas: uso.chamadas || 0, limite_usd: (await iaConfig()).limite_total_usd }, alertas: await contar('wa_alertas', { resolvido_em: null }), nao_lidas: await contar('wa_conversas', { 'nao_lidas>': 0 }), humano: await contar('wa_conversas', { modo: 'humano' }) });
       }
       case 'conversas': {
         const f = {}; if (b.filtro === 'humano' || b.filtro === 'ia') f.modo = b.filtro; if (b.filtro === 'nao_lidas') f['nao_lidas>'] = 0; if (b.filtro === 'visitantes') f.cliente_id = null;

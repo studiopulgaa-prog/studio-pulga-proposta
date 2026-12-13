@@ -617,7 +617,9 @@ async function usarIA(conv, cli, contato, textoCliente) {
   const r = await responderIA(ctx);
   if (r.ok) await salvarEstado(conv, { ...est, ia_dia: { d: hoje, n: nDia + 1 } });
   if (!r.ok) {
-    if (r.motivo !== 'desligada') await alerta(r.motivo === 'limite' ? 'limite_ia' : 'ia_falhou', { conversa_id: conv.id, cliente_id: cli.id, resumo: 'IA indisponível (' + r.motivo + '): caiu no menu' });
+    // limite de gasto do mês acabou (Haiku e Sonnet): passa para a equipe
+    if (r.motivo === 'limite') { await alerta('limite_ia', { conversa_id: conv.id, cliente_id: cli.id, resumo: 'limite de gasto da IA no mês: conversa passada para a equipe' }); return handoff(conv, { motivo: 'limite de gasto da IA no mês acabou: "' + String(textoCliente || '').slice(0, 80) + '"', cliente: cli, silencioso: false }); }
+    if (r.motivo !== 'desligada') await alerta('ia_falhou', { conversa_id: conv.id, cliente_id: cli.id, resumo: 'IA indisponível (' + r.motivo + '): caiu no menu' });
     await diz(conv, await txt('sem_ia')); return menuCliente(conv, '');
   }
   for (const m of r.mensagens) { const limpo = limparSaida(m); if (limpo) await texto(conv.telefone, limpo, op(conv, 'ia')); }
@@ -876,7 +878,7 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
       return handoff(conv, { motivo: 'quer trocar o dia de vencimento (menu Financeiro)', cliente: cli });
     case 'm_grav': return gravacao(conv);
     case 'm_mat': return submenu(conv, 'mat_menu', MENU_MATERIAL);
-    case 'm_dicas': return dicasMenu(conv);
+    case 'm_dicas': return dicasMenu(conv);   // menu antigo (o item saiu do menu principal; as dicas ficam em Gravação › Dicas)
     case 'm_rec': return submenu(conv, 'rec_menu', MENU_RECESSO);
     case 'm_como': return submenu(conv, 'como_menu', MENU_COMO, 'ver assuntos');
     case 'm_equipe': return handoff(conv, { motivo: 'cliente pediu para falar com a equipe (menu)', cliente: cli });
@@ -989,6 +991,7 @@ async function simular(pergunta, { perfil, plano, cliente }) {
     historico: [], mensagem_atual: t,
   };
   const r = await responderIA(ctx);
+  if (!r.ok && r.motivo === 'limite') return junta({ resposta: await textoHandoff(), origem: 'menu', detalhe: 'limite de gasto da IA no mês acabou: passa para a equipe' + ref });
   if (!r.ok) return junta({ resposta: (await txt('sem_ia')) + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'IA indisponível (' + r.motivo + ')' + ref });
   let resp = (r.mensagens || []).map(limparSaida).filter(Boolean).join('\n\n');
   const rc = await recessoAtivo();
@@ -996,5 +999,7 @@ async function simular(pergunta, { perfil, plano, cliente }) {
   else if ((r.acao === 'orcamento' || r.acao === 'confirmar_com_equipe') && rc) resp += '\n\n' + (await txt('recesso_volta', { volta: rc.volta }));
   const acao = r.acao && r.acao !== 'nenhuma' ? ' · ação: ' + r.acao + (r.motivo_handoff ? ' (' + String(r.motivo_handoff).slice(0, 80) + ')' : '') : '';
   // só cita tema quando ele bate bem com a pergunta
-  return junta({ resposta: resp, origem: 'IA', detalhe: (achou ? 'base: ' + achou.tema : 'nenhum tema da base bate') + acao + ref });
+  const ROTA = { aberta: 'pergunta aberta', confianca_baixa: 'o Haiku não teve confiança', aberta_sem_sonnet: 'pergunta aberta, mas o Sonnet está sem limite/desligado', simples: 'pergunta simples' };
+  const mod = ' · modelo: ' + (/sonnet/.test(String(r.modelo)) ? 'Sonnet' : 'Haiku') + ' (' + (ROTA[r.rota] || r.rota || '') + ')';
+  return junta({ resposta: resp, origem: 'IA', detalhe: (achou ? 'base: ' + achou.tema : 'nenhum tema da base bate') + acao + mod + ref });
 }

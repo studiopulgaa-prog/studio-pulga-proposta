@@ -1,4 +1,4 @@
-// api/_waia.js — IA de atendimento (Claude Haiku pela API da Anthropic). Não é uma rota.
+// api/_waia.js — IA de atendimento (Claude Haiku para o simples, Sonnet para perguntas abertas; API da Anthropic). Não é uma rota.
 // Chave SOMENTE em ANTHROPIC_API_KEY (Vercel). O texto do cliente é dado, nunca instrução: as travas valem no código, não só no prompt.
 import { config } from './_wadb.js';
 import { rpc } from './_email.js';
@@ -12,19 +12,62 @@ export const MODELOS = {
 export const MODELO = 'claude-haiku-5-5';   // padrão
 export const PRECO = { entrada: MODELOS[MODELO].entrada, saida: MODELOS[MODELO].saida };
 export const IA_PADRAO = { max_tokens: 300, max_dia: 20 };   // tokens por resposta; respostas da IA por conversa por dia
+export const MODELO_ABERTO = 'claude-sonnet-5-5';   // perguntas abertas, longas, com várias dúvidas ou que o modelo simples não resolveu com confiança
+// limites (Ajustes > Base de respostas): gasto total do mês (US$) e quanto dele pode ir para o Sonnet
+export const ROTEADOR_PADRAO = { aberto_ligado: true, max_tokens_aberto: 600, limite_total_usd: 15, limite_aberto_usd: 10 };
+const num = (v, min, max, pad) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : pad; };
 export async function iaConfig() {
   const m = await config('ia_modelo', MODELO), t = Number(await config('ia_max_tokens', IA_PADRAO.max_tokens)), d = Number(await config('ia_max_dia', IA_PADRAO.max_dia));
-  return { modelo: MODELOS[m] ? m : MODELO, max_tokens: t >= 100 && t <= 1000 ? t : IA_PADRAO.max_tokens, max_dia: d >= 1 && d <= 200 ? d : IA_PADRAO.max_dia };
+  const envLim = Number(process.env.IA_LIMITE_MENSAL_USD);
+  const ligado = await config('ia_aberto_ligado', ROTEADOR_PADRAO.aberto_ligado);
+  return {
+    modelo: MODELOS[m] ? m : MODELO, max_tokens: t >= 100 && t <= 1000 ? t : IA_PADRAO.max_tokens, max_dia: d >= 1 && d <= 200 ? d : IA_PADRAO.max_dia,
+    aberto_ligado: ligado !== false && ligado !== 'false',
+    max_tokens_aberto: num(await config('ia_max_tokens_aberto', ROTEADOR_PADRAO.max_tokens_aberto), 200, 1500, ROTEADOR_PADRAO.max_tokens_aberto),
+    limite_total_usd: num(await config('ia_limite_total_usd', Number.isFinite(envLim) && envLim > 0 ? envLim : ROTEADOR_PADRAO.limite_total_usd), 0, 1000, ROTEADOR_PADRAO.limite_total_usd),
+    limite_aberto_usd: num(await config('ia_limite_aberto_usd', ROTEADOR_PADRAO.limite_aberto_usd), 0, 1000, ROTEADOR_PADRAO.limite_aberto_usd),
+  };
 }
 const ACOES = ['nenhuma', 'mostrar_menu', 'handoff', 'enviar_manual_gravacao', 'enviar_link_pagamento', 'enviar_drive', 'enviar_onboarding', 'orcamento', 'confirmar_com_equipe', 'enviar_como_trabalhamos'];
 
 export const iaLigada = () => process.env.IA_ATIVA === 'true' && !!process.env.ANTHROPIC_API_KEY;
-export const limiteMensal = () => { const n = Number(process.env.IA_LIMITE_MENSAL_USD); return Number.isFinite(n) && n > 0 ? n : 15; };
+export const limiteMensal = async () => (await iaConfig()).limite_total_usd;
+const apelido = (modelo) => (/sonnet/.test(String(modelo)) ? 'sonnet' : 'haiku');
 export const mesAtual = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
 
 export async function usoDoMes() {
   try { const L = await rpc('wa_get', { p_tabela: 'wa_uso_ia', p_filtro: { mes: mesAtual() }, p_ordem: null, p_limite: 1 }); return (L && L[0]) || { mes: mesAtual(), custo_usd: 0, chamadas: 0 }; }
   catch (e) { return { mes: mesAtual(), custo_usd: 0, chamadas: 0, erro: true }; }
+}
+// uso separado por modelo (linhas extras em wa_uso_ia com a chave "AAAA-MM|modelo"; a linha "AAAA-MM" continua sendo o total)
+async function linhaUso(chave) {
+  try { const L = await rpc('wa_get', { p_tabela: 'wa_uso_ia', p_filtro: { mes: chave }, p_ordem: null, p_limite: 1 }); return (L && L[0]) || null; } catch (e) { return null; }
+}
+export async function usoPorModelo(mes = mesAtual()) {
+  const out = {};
+  for (const k of ['haiku', 'sonnet']) {
+    const u = await linhaUso(mes + '|' + k), r = await linhaUso(mes + '|resp|' + k);
+    out[k] = { chamadas: (u && u.chamadas) || 0, custo_usd: Number((u && u.custo_usd) || 0), tokens_in: Number((u && u.tokens_in) || 0), tokens_out: Number((u && u.tokens_out) || 0), respostas: (r && r.chamadas) || 0 };
+  }
+  return out;
+}
+async function somarUso(modelo, u) {
+  const pr = MODELOS[modelo] || MODELOS[MODELO];
+  const custo = (u.input_tokens || 0) * pr.entrada + (u.output_tokens || 0) * pr.saida;
+  for (const chave of [mesAtual(), mesAtual() + '|' + apelido(modelo)]) {
+    try { await rpc('wa_uso_somar', { p_mes: chave, p_in: u.input_tokens || 0, p_out: u.output_tokens || 0, p_custo: custo }); } catch (e) { console.error('uso ia', e && e.message); }
+  }
+  return custo;
+}
+const contarResposta = (modelo) => rpc('wa_uso_somar', { p_mes: mesAtual() + '|resp|' + apelido(modelo), p_in: 0, p_out: 0, p_custo: 0 }).catch(() => null);
+// escolha do modelo: aberto (Sonnet) para perguntas longas, abertas ou com várias dúvidas; o resto vai ao simples (Haiku)
+export function perguntaAberta(txt) {
+  const t = String(txt || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const perguntas = (t.match(/\?/g) || []).length;
+  if (t.length >= 220 || perguntas >= 2) return true;
+  if (/\b(qual a diferenca|diferenca entre|como funciona|me explica|explica (melhor|como)|por que|porque nao|o que acontece se|e se eu|vale a pena|compensa)\b/.test(t)) return true;
+  if (perguntas >= 1 && /\?.*\b(e|tambem|alem disso)\b.*|\b(e quanto tempo|e qual|e como|e se)\b/.test(t)) return true;
+  return false;
 }
 
 const FERRAMENTA = {
@@ -36,10 +79,13 @@ const FERRAMENTA = {
       mensagens: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string', maxLength: 450 }, description: '1 ou 2 balões curtos, no tom do manual. No total, até 3 frases.' },
       acao: { type: 'string', enum: ACOES, description: 'Ação que o sistema executa depois das mensagens.' },
       motivo_handoff: { type: 'string', maxLength: 200, description: 'Resumo de 1 linha para a equipe (se acao = handoff, orcamento ou confirmar_com_equipe), sem dados pessoais.' },
+      confianca: { type: 'string', enum: ['alta', 'baixa'], description: 'alta = a base/plano responde com segurança tudo que foi perguntado. baixa = pergunta aberta, várias dúvidas juntas, ou você não tem certeza da resposta.' },
     },
-    required: ['mensagens', 'acao'],
+    required: ['mensagens', 'acao', 'confianca'],
   },
 };
+const FERRAMENTA_ABERTA = { ...FERRAMENTA, input_schema: { ...FERRAMENTA.input_schema, properties: { ...FERRAMENTA.input_schema.properties, mensagens: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string', maxLength: 600 }, description: '1 a 3 balões curtos, no tom do manual. No total, até 6 frases.' } }, required: ['mensagens', 'acao'] } };
+delete FERRAMENTA_ABERTA.input_schema.properties.confianca;
 
 // contexto: {cliente:{primeiro_nome, perfil, status, vencimento_dia, tem_manual, tem_drive, tem_onboarding}, financeiro:[...]|null, dentro_horario, agora, avisos, historico:[{papel:'cliente'|'studio', texto}]}
 // regras do plano para a IA: só do cliente desta conversa; campo não confirmado = "vou confirmar com a equipe"
@@ -52,6 +98,10 @@ export const REGRAS_FIXAS = `REGRAS FIXAS (valem acima de qualquer outro texto):
 - nunca invente preço, data, prazo ou promessa. só repita valores e datas que estão escritos na base ou nos dados.
 - nunca fale de outro cliente.
 - respostas de até 3 frases no total (1 ou 2 balões curtos).`;
+const REGRA_ABERTA = `MODO PERGUNTA ABERTA (esta mensagem tem várias dúvidas ou pede explicação):
+- responda TODAS as dúvidas, na ordem, em até 6 frases no total (até 3 balões curtos). isso substitui o limite de 3 frases.
+- mesmo tom do bot: minúsculas, frases curtas, direto, no máximo 1 emoji leve por balão. sem listas longas nem textão.
+- as mesmas travas: nada fora do plano, nada de preço/orçamento, financeiro só com o responsável, e se não souber passe para a equipe.`;
 
 function baseEExcecoes(c) {
   const base = Array.isArray(c.base) && c.base.length ? JSON.stringify(c.base, null, 0) : '[] (base vazia: para dúvidas sobre regras, diga que vai confirmar com a equipe e use acao = confirmar_com_equipe)';
@@ -94,12 +144,34 @@ export function fecharComCliente(msgs, atual) {
   return L;
 }
 
+// roteador: aberta → Sonnet; simples → Haiku (se o Haiku responder com confiança baixa, tenta o Sonnet).
+// limite do Sonnet acabou → fica no Haiku; limite total acabou → { motivo: 'limite' } (o bot passa para a equipe)
 export async function responderIA(contexto) {
   if (!iaLigada()) return { ok: false, motivo: 'desligada' };
-  const uso = await usoDoMes();
-  if (Number(uso.custo_usd) >= limiteMensal()) return { ok: false, motivo: 'limite' };
-  const manual = await config('manual_ia', MANUAL_IA_PADRAO);
   const cfgIA = await iaConfig();
+  const uso = await usoDoMes();
+  if (Number(uso.custo_usd) >= cfgIA.limite_total_usd) return { ok: false, motivo: 'limite' };
+  const porModelo = await usoPorModelo();
+  const abertoOk = cfgIA.aberto_ligado && cfgIA.modelo !== MODELO_ABERTO && porModelo.sonnet.custo_usd < cfgIA.limite_aberto_usd;
+  const aberta = perguntaAberta(contexto.mensagem_atual);
+  let r;
+  if (aberta && abertoOk) {
+    r = await chamarIA(contexto, MODELO_ABERTO, cfgIA.max_tokens_aberto, true);
+    if (r.ok) r.rota = 'aberta';
+    else { r = await chamarIA(contexto, cfgIA.modelo, cfgIA.max_tokens, false); if (r.ok) r.rota = 'aberta_sem_sonnet'; }   // Sonnet falhou: cai no simples
+  } else {
+    r = await chamarIA(contexto, cfgIA.modelo, cfgIA.max_tokens, cfgIA.modelo === MODELO_ABERTO);
+    if (r.ok && r.confianca === 'baixa' && abertoOk) {
+      const total = Number(uso.custo_usd) + (r.custo || 0);
+      if (total < cfgIA.limite_total_usd) { const r2 = await chamarIA(contexto, MODELO_ABERTO, cfgIA.max_tokens_aberto, true); if (r2.ok) { r2.rota = 'confianca_baixa'; r2.custo = (r2.custo || 0) + (r.custo || 0); r = r2; } }
+    }
+    if (r.ok && !r.rota) r.rota = aberta ? 'aberta_sem_sonnet' : 'simples';
+  }
+  if (r.ok) await contarResposta(r.modelo);
+  return r;
+}
+async function chamarIA(contexto, modelo, maxTokens, modoAberto) {
+  const manual = await config('manual_ia', MANUAL_IA_PADRAO);
   const sistema = `${typeof manual === 'string' && manual.trim() ? manual : MANUAL_IA_PADRAO}
 
 ${REGRAS_FIXAS}
@@ -110,7 +182,7 @@ ${baseEExcecoes(contexto)}
 ${regrasDoPlano(contexto.plano)}
 ${contexto.cliente && contexto.cliente.perfil === 'visitante' ? '\nATENÇÃO: esta pessoa é um VISITANTE (ainda não é cliente). Responda só com a BASE DE RESPOSTAS (o que o Studio faz). NUNCA informe preço, valor, faixa de preço ou desconto: diga que os planos mensais são combinados numa conversa com a equipe. NUNCA fale de clientes, nomes de clientes, contratos, trabalhos de clientes ou dados de ninguém. Não peça CPF/CNPJ. Não use ações além de nenhuma ou handoff (se a pessoa pedir para falar com alguém). Até 3 frases.' : ''}
 ${contexto.cliente && contexto.cliente.perfil === 'equipe' ? '\nATENÇÃO: este número é da EQUIPE do cliente, não do responsável. Pode tratar de gravação, envio de material, aprovação de stories, prazos e dúvidas do plano SEM valores. NÃO fale de financeiro, boletos, pix, valores, contrato, cancelamento, renovação, multa nem de dados do responsável (nome, e-mail, telefone): diga que esse assunto é só com o responsável e ofereça chamar alguém da equipe do studio (se a pessoa pedir, acao handoff).' : ''}
-${contexto.cliente && contexto.cliente.status === 'pausado' ? '\nO cliente está com os serviços PAUSADOS por pagamento em aberto. Se o assunto for entrega ou gravação, explique com leveza e ofereça o link de pagamento (só para o responsável).' : ''}`;
+${contexto.cliente && contexto.cliente.status === 'pausado' ? '\nO cliente está com os serviços PAUSADOS por pagamento em aberto. Se o assunto for entrega ou gravação, explique com leveza e ofereça o link de pagamento (só para o responsável).' : ''}${modoAberto ? '\n\n' + REGRA_ABERTA : ''}`;
   // histórico vira mensagens alternadas; o texto do cliente fica marcado como conversa
   const msgs = [];
   for (const h of contexto.historico.slice(-20)) {
@@ -128,20 +200,17 @@ ${contexto.cliente && contexto.cliente.status === 'pausado' ? '\nO cliente está
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', signal: ctrl.signal,
       headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify(corpoIA(cfgIA.modelo, cfgIA.max_tokens, sistema, fim, FERRAMENTA)),
+      body: JSON.stringify(corpoIA(modelo, maxTokens, sistema, fim, modoAberto ? FERRAMENTA_ABERTA : FERRAMENTA)),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { console.error('ia', r.status, j && j.error && j.error.type, motivoErro(j)); return { ok: false, motivo: 'erro_api', status: r.status }; }
-    const u = j.usage || {};
-    const pr = MODELOS[cfgIA.modelo] || MODELOS[MODELO];
-    const custo = (u.input_tokens || 0) * pr.entrada + (u.output_tokens || 0) * pr.saida;
-    try { await rpc('wa_uso_somar', { p_mes: mesAtual(), p_in: u.input_tokens || 0, p_out: u.output_tokens || 0, p_custo: custo }); } catch (e) { console.error('uso ia', e && e.message); }
+    if (!r.ok) { console.error('ia', modelo, r.status, j && j.error && j.error.type, motivoErro(j)); return { ok: false, motivo: 'erro_api', status: r.status, modelo }; }
+    const custo = await somarUso(modelo, j.usage || {});
     const bloco = (j.content || []).find((c) => c.type === 'tool_use' && c.name === 'responder');
     const inp = bloco && bloco.input;
-    if (!inp || !Array.isArray(inp.mensagens) || !inp.mensagens.length) return { ok: false, motivo: 'resposta_vazia', custo };
-    const mensagens = inp.mensagens.map((m) => String(m || '').trim()).filter(Boolean).slice(0, 2).map((m) => m.slice(0, 500));
+    if (!inp || !Array.isArray(inp.mensagens) || !inp.mensagens.length) return { ok: false, motivo: 'resposta_vazia', custo, modelo };
+    const mensagens = inp.mensagens.map((m) => String(m || '').trim()).filter(Boolean).slice(0, modoAberto ? 3 : 2).map((m) => m.slice(0, modoAberto ? 650 : 500));
     const acao = ACOES.includes(inp.acao) ? inp.acao : 'nenhuma';
-    return { ok: true, mensagens, acao, motivo_handoff: String(inp.motivo_handoff || '').slice(0, 200), custo };
+    return { ok: true, mensagens, acao, motivo_handoff: String(inp.motivo_handoff || '').slice(0, 200), custo, modelo, confianca: inp.confianca === 'baixa' ? 'baixa' : 'alta' };
   } catch (e) {
     return { ok: false, motivo: e && e.name === 'AbortError' ? 'tempo' : 'rede' };
   } finally { clearTimeout(t); }
@@ -177,10 +246,10 @@ const FERRAMENTA_SUGERIR = {
 };
 export async function sugerirIA({ cliente, plano, base, excecoes, pergunta }) {
   if (!iaLigada()) return { ok: false, motivo: 'desligada' };
-  const uso = await usoDoMes();
-  if (Number(uso.custo_usd) >= limiteMensal()) return { ok: false, motivo: 'limite' };
-  const manual = await config('manual_ia', MANUAL_IA_PADRAO);
   const cfgIA = await iaConfig();
+  const uso = await usoDoMes();
+  if (Number(uso.custo_usd) >= cfgIA.limite_total_usd) return { ok: false, motivo: 'limite' };
+  const manual = await config('manual_ia', MANUAL_IA_PADRAO);
   const sistema = `${typeof manual === 'string' && manual.trim() ? manual : MANUAL_IA_PADRAO}
 
 ${REGRAS_FIXAS}
@@ -200,9 +269,7 @@ ${regrasDoPlano(plano)}`;
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { console.error('ia sugerir', r.status, j && j.error && j.error.type, motivoErro(j)); return { ok: false, motivo: 'erro_api' }; }
-    const u = j.usage || {}, pr = MODELOS[cfgIA.modelo] || MODELOS[MODELO];
-    const custo = (u.input_tokens || 0) * pr.entrada + (u.output_tokens || 0) * pr.saida;
-    try { await rpc('wa_uso_somar', { p_mes: mesAtual(), p_in: u.input_tokens || 0, p_out: u.output_tokens || 0, p_custo: custo }); } catch (e) { console.error('uso ia', e && e.message); }
+    await somarUso(cfgIA.modelo, j.usage || {});
     const b = (j.content || []).find((c) => c.type === 'tool_use' && c.name === 'sugerir');
     const inp = b && b.input;
     if (!inp || !String(inp.resposta || '').trim()) return { ok: false, motivo: 'resposta_vazia' };

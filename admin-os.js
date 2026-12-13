@@ -1105,15 +1105,26 @@ window.spDoc = window.spDoc || (function () {
     var hi = E('div', 'os-blk-hd'); hi.appendChild(E('h2', null, 'IA (Claude)')); corpo.appendChild(hi);
     var li1 = E('div', 'os-list'); corpo.appendChild(li1);
     li1.appendChild(li('IA no atendimento', ia.ligada ? 'Respondendo mensagens livres de clientes verificados.' : !ia.ia_ativa ? 'Desligada: o bot fica no menu de opções. Para ligar, crie IA_ATIVA=true no Vercel.' : 'Falta a variável ANTHROPIC_API_KEY no Vercel.', null, E('span', 'os-b ' + (ia.ligada ? 'ok' : 'al'), ia.ligada ? 'Ligada' : 'Desligada')));
-    if (typeof ia.gasto_usd === 'number') li1.appendChild(li('Gasto no mês', 'US$ ' + ia.gasto_usd.toFixed(2) + ' de US$ ' + Number(ia.limite_usd || 0).toFixed(2) + ' (limite IA_LIMITE_MENSAL_USD)', null, null));
+    if (typeof ia.gasto_usd === 'number') li1.appendChild(li('Gasto no mês', 'US$ ' + ia.gasto_usd.toFixed(2) + ' de US$ ' + Number(ia.limite_usd || 0).toFixed(2) + ' (limite total do mês)', null, null));
+    var pm = ia.por_modelo || {}, dm = function (k, nome) { var u = pm[k] || {}; return nome + ': ' + (u.respostas || 0) + ' respostas · ' + (u.chamadas || 0) + ' chamadas · US$ ' + Number(u.custo_usd || 0).toFixed(2); };
+    li1.appendChild(li('Respostas por modelo (mês)', dm('haiku', 'Haiku') + ' | ' + dm('sonnet', 'Sonnet'), null, null));
     var g = E('div', 'os-rp-g'); g.style.marginTop = '10px'; corpo.appendChild(g);
     var cp = function (rot, id, mk) { var f = E('div', 'os-rp-f'); var l = E('label', 'label', rot); l.htmlFor = id; f.appendChild(l); var i = mk(); i.id = id; f.appendChild(i); g.appendChild(f); return i; };
-    var sm = cp('Modelo', 'osIaMod', function () { var x = E('select', 'inp'); (ia.modelos || []).forEach(function (m) { var o = E('option', null, m.nome); o.value = m.id; x.appendChild(o); }); x.value = ia.modelo || ''; return x; });
-    var it = cp('Máx. de tokens por resposta (100 a 1000)', 'osIaTok', function () { var x = E('input', 'inp'); x.inputMode = 'numeric'; x.value = ia.max_tokens || ''; return x; });
-    var id = cp('Máx. de respostas da IA por conversa por dia', 'osIaDia', function () { var x = E('input', 'inp'); x.inputMode = 'numeric'; x.value = ia.max_dia || ''; return x; });
+    var numI = function (v) { return function () { var x = E('input', 'inp'); x.inputMode = 'decimal'; x.value = v == null ? '' : String(v); return x; }; };
+    var sm = cp('Modelo das perguntas simples', 'osIaMod', function () { var x = E('select', 'inp'); (ia.modelos || []).forEach(function (m) { var o = E('option', null, m.nome); o.value = m.id; x.appendChild(o); }); x.value = ia.modelo || ''; return x; });
+    var it = cp('Máx. de tokens por resposta simples (100 a 1000)', 'osIaTok', numI(ia.max_tokens));
+    var id = cp('Máx. de respostas da IA por conversa por dia', 'osIaDia', numI(ia.max_dia));
+    var sa = cp('Perguntas abertas com o Sonnet', 'osIaAb', function () { var x = E('select', 'inp'); [['1', 'Ligado'], ['0', 'Desligado (tudo no modelo simples)']].forEach(function (o) { var op = E('option', null, o[1]); op.value = o[0]; x.appendChild(op); }); x.value = ia.aberto_ligado === false ? '0' : '1'; return x; });
+    var ita = cp('Máx. de tokens por resposta aberta (200 a 1500)', 'osIaTokA', numI(ia.max_tokens_aberto));
+    var lt = cp('Limite total do mês (US$)', 'osIaLim', numI(ia.limite_total_usd));
+    var la = cp('Limite do Sonnet no mês (US$, dentro do total)', 'osIaLimA', numI(ia.limite_aberto_usd));
+    corpo.appendChild(E('p', 'card-sub', 'Perguntas abertas, longas ou com várias dúvidas vão para o Sonnet (até ~6 frases). As outras ficam no modelo simples; se ele não tiver confiança, o Sonnet responde. Acabou o limite do Sonnet: tudo volta para o modelo simples. Acabou o limite total: o bot passa a conversa para a equipe.'));
     corpo.appendChild(B('btn-out ok', 'Salvar IA', function () {
-      Promise.all([wa('config_salvar', {chave: 'ia_modelo', valor: sm.value}), wa('config_salvar', {chave: 'ia_max_tokens', valor: Number(it.value)}), wa('config_salvar', {chave: 'ia_max_dia', valor: Number(id.value)})]).then(function (rs) {
-        var e = rs.filter(function (x) { return !x.ok; }); msg(e.length ? 'Confira os números: tokens de 100 a 1000 e respostas por dia de 1 a 200.' : 'Configuração da IA salva.', !!e.length);
+      var dec = function (v) { return Number(String(v).replace(',', '.')); };
+      Promise.all([wa('config_salvar', {chave: 'ia_modelo', valor: sm.value}), wa('config_salvar', {chave: 'ia_max_tokens', valor: Number(it.value)}), wa('config_salvar', {chave: 'ia_max_dia', valor: Number(id.value)}),
+        wa('config_salvar', {chave: 'ia_aberto_ligado', valor: sa.value === '1'}), wa('config_salvar', {chave: 'ia_max_tokens_aberto', valor: Number(ita.value)}),
+        wa('config_salvar', {chave: 'ia_limite_total_usd', valor: dec(lt.value)}), wa('config_salvar', {chave: 'ia_limite_aberto_usd', valor: dec(la.value)})]).then(function (rs) {
+        var e = rs.filter(function (x) { return !x.ok; }); msg(e.length ? 'Confira os números: tokens simples de 100 a 1000, abertas de 200 a 1500, respostas por dia de 1 a 200 e limites de 0 a 1000.' : 'Configuração da IA salva.', !!e.length);
       });
     }));
     // respostas

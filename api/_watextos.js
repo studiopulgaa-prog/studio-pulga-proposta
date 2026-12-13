@@ -90,9 +90,8 @@ export const MENU_PADRAO = {
 export const MENU_CLIENTE = [
   { id: 'm_plano', titulo: 'Plano e conteúdo', descricao: 'dúvidas sobre o seu plano e as entregas' },
   { id: 'm_fin', titulo: 'Financeiro', descricao: 'boleto, pix, nota fiscal, vencimento' },
-  { id: 'm_grav', titulo: 'Gravação', descricao: 'agendar, remarcar, dicas e manual' },
+  { id: 'm_grav', titulo: 'Gravação', descricao: 'agendar, remarcar, dicas, manual e câmera' },
   { id: 'm_mat', titulo: 'Enviar material', descricao: 'como mandar como documento + os 4 dados' },
-  { id: 'm_dicas', titulo: 'Dicas de gravação', descricao: 'câmera, lente, luz, áudio e estabilidade' },
   { id: 'm_rec', titulo: 'Recesso e feriados', descricao: 'quando tem atendimento e prazos' },
   { id: 'm_como', titulo: 'Como trabalhamos', descricao: 'diária, prazos, revisões e aprovação' },
   { id: 'm_equipe', titulo: 'Falar com a equipe', descricao: 'chamo alguém do studio pra você' },
@@ -245,7 +244,7 @@ export const PASSOS_CAMERA = {
 
 export const DICAS_PADRAO = {
   "rolo_camera": "os vídeos que você grava ficam no rolo da câmera (app Fotos no iPhone, Galeria no Android) 💫 pra mandar pra gente sem perder qualidade, manda como documento: toca em Enviar material no menu.",
-  "dicas_gravacao": "dicas rapidinhas pra gravar bem 🎬\n\n• celular na vertical (9:16) e lente limpa\n• luz natural de frente ou de lado, nunca atrás\n• segura firme com as duas mãos e mexe devagar\n• fala pertinho do celular, em lugar sem eco\n• takes de 5 a 30 segundos, com 2 segundos parado no começo e no fim\n\nquer o passo a passo da câmera? toca em Dicas de gravação no menu 💫",
+  "dicas_gravacao": "dicas rapidinhas pra gravar bem 🎬\n\n• celular na vertical (9:16) e lente limpa\n• luz natural de frente ou de lado, nunca atrás\n• segura firme com as duas mãos e mexe devagar\n• fala pertinho do celular, em lugar sem eco\n• takes de 5 a 30 segundos, com 2 segundos parado no começo e no fim\n\nquer o passo a passo da câmera? toca em Gravação › Dicas no menu 💫",
   "camera_iphone": "no iphone 📱\n\n1. ajustes > câmera > gravação de vídeo > 4K a 30 fps (se não tiver, escolhe a maior opção da lista)\n2. em câmera, liga a grade (ajuda a alinhar)\n3. em gravação de vídeo, desliga o vídeo HDR (as cores ficam mais fiéis nas redes)\n4. grava na vertical (9:16), no modo vídeo, com a lente 1x",
   "camera_android": "no android 📱 (os nomes mudam um pouco de marca pra marca)\n\n1. câmera > engrenagem > tamanho do vídeo: 4K (UHD) a 30 fps (se não tiver, escolhe a maior opção)\n2. liga as linhas de grade\n3. desliga o vídeo HDR / HDR10+\n4. grava na vertical (9:16), no modo vídeo, com a lente 1x",
   "limpar_lente": "antes de gravar, limpa a lente com um paninho macio (de óculos ou camiseta de algodão) 🧽 marca de dedo deixa a imagem embaçada e com brilho estourado. evita papel e álcool.",
