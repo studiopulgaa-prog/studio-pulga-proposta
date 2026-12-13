@@ -12,9 +12,9 @@ import { responderIA, iaLigada, iaConfig, limparSaida, pedeHumano } from './_wai
 import { kbAtiva, kbPorChave, kbParaIA, excecoesDe, buscarKb } from './_kb.js';
 import { abertosDoCliente, pixCopiaCola, notaFiscal, ultimosPagos, brl, dataBR, asaasConfigurado } from './_asaas.js';
 import { pushMensagem, notificar, previaSegura } from './_push.js';
-import { planoDoCliente } from './_planos.js';
+import { planoDoCliente, NOMES as NOMES_PLANO } from './_planos.js';
 import * as DR from './_drive.js';
-import { DICAS_MENU, DICAS_PADRAO, PASSOS_CAMERA, MENU_FINANCEIRO, MENU_PADRAO, MENU_CLIENTE, MENU_VISITANTE, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, SITE_STUDIO, COMO_TRABALHAR_URL } from './_watextos.js';
+import { DICAS_MENU, DICAS_PADRAO, PASSOS_CAMERA, MENU_FINANCEIRO, MENU_GRAVACAO, MENU_COMO, MENU_PLANO, MENU_MATERIAL, MENU_RECESSO, MENU_CAMERA, MENU_PADRAO, MENU_CLIENTE, MENU_VISITANTE, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, SITE_STUDIO, COMO_TRABALHAR_URL } from './_watextos.js';
 
 const H = 3600 * 1000;
 const REVALIDAR_DIAS = 90;
@@ -86,7 +86,13 @@ export async function recessoAtivo() {
   return { aviso: av, volta: pa.dia ? pa.dia.slice(8, 10) + '/' + pa.dia.slice(5, 7) : 'no próximo dia útil' };
 }
 // texto de "vou chamar a equipe" conforme o momento (horário, fora do horário, recesso)
-async function textoHandoff() {
+async function textoHandoff(conv = null) {
+  // fora do horário/recesso: se a conversa já recebeu o aviso deste período, não repete horário e data
+  if (conv && conv.id && !(await dentroHorario())) {
+    const c = await um('wa_conversas', { id: conv.id }).catch(() => null);
+    const pa = await proximaAbertura();
+    if (c && pa.dia && (c.estado_fluxo || {}).fora_aviso === pa.dia) return txt('handoff_curto');
+  }
   const rc = await recessoAtivo(); if (rc) return txt('handoff_recesso', { volta: rc.volta });
   return (await dentroHorario()) ? txt('handoff') : txt('handoff_fora', { quando: await quandoVolta() });
 }
@@ -138,7 +144,7 @@ export async function avisarEquipe(resumo, nomeCliente) {
 export async function handoff(conv, { motivo, cliente, silencioso = false } = {}) {
   await upd('wa_conversas', { id: conv.id }, { modo: 'humano', humano_desde: agoraIso(), humano_ate: new Date(Date.now() + 24 * H).toISOString(), updated_at: agoraIso() });
   if (!silencioso) {
-    await diz(conv, await textoHandoff(), 'sistema');
+    await diz(conv, await textoHandoff(conv), 'sistema');
   }
   const resumo = motivo || 'cliente pediu para falar com a equipe';
   await alerta('handoff', { cliente_id: cliente ? cliente.id : null, conversa_id: conv.id, resumo });
@@ -265,14 +271,43 @@ async function pixFinanceiro(conv, cli, contato) {
   await diz(conv, `o pix copia e cola de ${brl(r.lista[0].valor)} (vence ${dataBR(r.lista[0].vencimento)}) é este:`, 'menu');
   return diz(conv, pix);
 }
+async function notaFiscalMenu(conv, cli, contato) {
+  if (!contato || contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
+  if (!asaasConfigurado() || !cli.asaas_customer_id) { await diz(conv, 'vou pedir pra equipe te mandar a nota certinho 💌'); return handoff(conv, { motivo: 'pediu a nota fiscal (Asaas não vinculado a este cliente)', cliente: cli, silencioso: true }); }
+  const pagos = await ultimosPagos(cli.asaas_customer_id, 1);
+  const nf = pagos[0] ? await notaFiscal(pagos[0].id) : null;
+  if (nf) return diz(conv, `a nota fiscal do último pagamento (${brl(pagos[0].valor)}, vencimento ${dataBR(pagos[0].vencimento)}) tá aqui 💌 ${nf}`);
+  return diz(conv, 'a nota fiscal sai depois que o pagamento é confirmado e chega no seu e-mail. ainda não achei a nota do último pagamento por aqui. se precisar, é só pedir que eu chamo a equipe 💌');
+}
 async function enviarLinkPagamento(conv, cli, contato) {
   if (!contato || contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
   return financeiro(conv, cli, contato);
 }
-async function gravacao(conv, cli) {
-  await diz(conv, 'bora gravar? 🎬\n\nantes de tudo: lente limpinha, celular na vertical (9:16), maior resolução ligada e espaço livre no celular.\nvisão geral no 1x, detalhe no 2x ou 3x, takes de 5 a 30 segundos e movimento lento.');
-  if (cli && cli.manual_gravacao_url) await diz(conv, 'aqui tá o seu manual de gravação completinho 💌 ' + cli.manual_gravacao_url);
-  return diz(conv, 'quer agendar ou remarcar uma gravação? me manda 2 ou 3 opções de dia e horário que eu passo pra equipe confirmar 💫');
+// ---------- submenus do menu principal (cada opção entrega o que a descrição promete) ----------
+const submenu = async (conv, chaveTxt, itens, botao = 'ver opções') => (itens.length <= 3
+  ? botoes(conv.telefone, { corpo: await txt(chaveTxt), itens }, op(conv, 'menu'))
+  : lista(conv.telefone, { corpo: await txt(chaveTxt), botao, itens }, op(conv, 'menu')));
+const daBase = async (chave, reserva = '') => { const k = await kbPorChave(chave); return k ? k.resposta : reserva; };
+const gravacao = (conv) => submenu(conv, 'grav_menu', MENU_GRAVACAO);
+async function gravManual(conv, cli) {
+  await diz(conv, cli && cli.manual_gravacao_url ? await txt('grav_manual', { link: cli.manual_gravacao_url }) : await txt('grav_sem_manual'));
+  if (!(cli && cli.manual_gravacao_url)) await alerta('handoff', { cliente_id: cli ? cli.id : null, conversa_id: conv.id, resumo: 'cliente pediu o manual de gravação (não cadastrado na ficha)' }).catch(() => null);
+  return botoes(conv.telefone, { corpo: await txt('grav_camera'), itens: MENU_CAMERA }, op(conv, 'menu'));
+}
+async function planoInclui(conv, cli) {
+  const pl = await planoDoCliente(cli);
+  if (!pl.conhecido) return diz(conv, await txt('plano_a_confirmar'));
+  let r = null; try { r = await um('planos_regras', { plano: cli.plano }); } catch (e) { r = null; }
+  const inc = ((r && r.inclusos) || []).filter((x) => !/^tudo do plano/i.test(x)), nao = (r && r.nao_inclusos) || [];
+  const anterior = ((r && r.inclusos) || []).find((x) => /^tudo do plano/i.test(x));
+  let msg = await txt('plano_inclui', { plano: String(NOMES_PLANO[cli.plano] || 'plano').toLowerCase(), itens: (anterior ? ['• ' + anterior.toLowerCase()] : []).concat(inc.map((x) => '• ' + x.charAt(0).toLowerCase() + x.slice(1))).join('\n') });
+  if (nao.length) msg += await txt('plano_nao_inclui', { itens: nao.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join(', ') });
+  return diz(conv, msg);
+}
+async function materialComo(conv) {
+  const k = await kbPorChave('enviar_material'); const t = k ? k.resposta : '';
+  const i = t.search(/\n\s*e me conta os 4 dados/i);
+  return diz(conv, i > 0 ? t.slice(0, i).trim() : t || 'manda aqui no suporte, sempre como DOCUMENTO (assim não perde qualidade) 💫');
 }
 // ---------- Dicas de gravação: submenu + texto da base (ou o de reserva) + imagem de /img/suporte/ se existir ----------
 async function dicasMenu(conv) {
@@ -289,12 +324,23 @@ export async function imagemExiste(arq) {
   IMG_CACHE[arq] = { t: Date.now(), ok }; return ok;
 }
 // passo a passo da câmera com prints. Devolve null se faltar imagem (aí vai o texto da base)
+// só manda a próxima depois que a anterior foi entregue (status do webhook) ou, no mínimo, 1,5 s depois
+const PAUSA_MIN = 1500, PAUSA_MAX = 6000;
+async function aguardarEntrega(r) {
+  if (!r || !r.id) return;   // simulação: nada a esperar
+  const t0 = Date.now();
+  while (Date.now() - t0 < PAUSA_MAX) {
+    await new Promise((ok) => setTimeout(ok, 500));
+    const m = await um('wa_mensagens', { wa_message_id: r.id }).catch(() => null);
+    if (m && ['delivered', 'read', 'failed'].includes(m.status) && Date.now() - t0 >= PAUSA_MIN) return;
+  }
+}
 async function passosCamera(conv, qual) {
   const p = PASSOS_CAMERA[qual];
   if (!p) return null;
   for (const s of p.passos) if (!(await imagemExiste(s.img))) return null;
-  await diz(conv, p.abre);
-  for (const s of p.passos) { const r = await imagem(conv.telefone, IMG_BASE + s.img, s.legenda, op(conv, 'menu')); if (!r || !r.ok) return null; }
+  await aguardarEntrega(await diz(conv, p.abre));
+  for (const s of p.passos) { const r = await imagem(conv.telefone, IMG_BASE + s.img, s.legenda, op(conv, 'menu')); if (!r || !r.ok) return null; await aguardarEntrega(r); }
   if (p.opcionais && p.opcionais.length) return botoes(conv.telefone, { corpo: p.fim, itens: [{ id: 'o_' + qual, titulo: 'ver opcionais' }, { id: 'o_fim', titulo: 'tudo certo' }] }, op(conv, 'menu'));
   await diz(conv, p.fim);
   return diz(conv, await txt('dica_mais'));
@@ -304,7 +350,7 @@ async function opcionaisCamera(conv, qual) {
   if (p && p.opcionais) {
     for (const s of p.opcionais) {
       const r = (await imagemExiste(s.img)) ? await imagem(conv.telefone, IMG_BASE + s.img, s.legenda, op(conv, 'menu')) : null;
-      if (!r || !r.ok) await diz(conv, s.legenda);
+      if (!r || !r.ok) await diz(conv, s.legenda); else await aguardarEntrega(r);
     }
   }
   return diz(conv, await txt('dica_mais'));
@@ -671,7 +717,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     if (conv.humano_ate && Date.parse(conv.humano_ate) < Date.now()) {
       conv = (await upd('wa_conversas', { id: conv.id }, { modo: 'ia', humano_ate: null })) || conv;
       await alerta('handoff', { conversa_id: conv.id, cliente_id: conv.cliente_id, resumo: 'conversa voltou para a IA após 24h sem resposta da equipe' });
-    } else return;
+    } else if (!(await menuLiberado(conv, e))) return;
   }
 
   const t = String(e.texto || '').trim();
@@ -733,6 +779,14 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
   if (!avisou) await talvezPedirEmail(conv, contato, e);
   return resp;
 }
+// toque no menu (lista/botão) com a conversa "com a equipe" depois de um chamado automático: o bot responde,
+// desde que a equipe ainda não tenha falado nessa conversa e ela não tenha sido assumida no admin (sem prazo)
+const MENU_IDS = /^(m|f|g|c|p|e|r|d|k|o)_[a-z0-9_]+$/;
+async function menuLiberado(conv, e) {
+  if (!e || !e.id || !MENU_IDS.test(e.id) || !conv.humano_ate) return false;
+  const L = (await get('wa_mensagens', { conversa_id: conv.id, direcao: 'out', 'created_at>=': conv.humano_desde || conv.humano_ate }, null, 50)) || [];
+  return !L.some((m) => ['equipe_admin', 'equipe_app'].includes(m.origem));
+}
 // ---------- contrato/aditivo esperando a assinatura do cliente na Clicksign (lembra na próxima conversa do responsável) ----------
 async function avisoAssinatura(conv, cli, contato, e) {
   if (!contato || contato.perfil !== 'responsavel' || e.tipo === 'sticker') return false;
@@ -793,7 +847,26 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
 
 
   switch (e.id) {
-    case 'm_plano': return diz(conv, 'me conta sua dúvida sobre o plano ou o conteúdo 💫');
+    case 'm_plano': return submenu(conv, 'plano_menu', MENU_PLANO);
+    case 'p_inclui': return planoInclui(conv, cli);
+    case 'p_entregas': await diz(conv, await daBase('prazos', 'vídeo e foto ficam prontos em até 7 dias úteis depois da captação 💫')); return diz(conv, await daBase('aprovacao', ''));
+    case 'p_duvida': return diz(conv, await txt('plano_duvida'));
+    case 'f_nf': return notaFiscalMenu(conv, cli, contato);
+    case 'g_agendar': return diz(conv, await txt('grav_agendar'));
+    case 'g_remarcar': await diz(conv, await daBase('remarcar_diaria', '')); return diz(conv, await txt('grav_remarcar_pedido'));
+    case 'g_dicas': return dicasMenu(conv);
+    case 'g_manual': return gravManual(conv, cli);
+    case 'k_android': await diz(conv, await daBase('camera_android', DICAS_PADRAO.camera_android || '')); return diz(conv, await txt('dica_mais'));
+    case 'c_diaria': return diz(conv, await daBase('diaria'));
+    case 'c_prazos': return diz(conv, await daBase('prazos'));
+    case 'c_revisoes': return diz(conv, await daBase('revisoes'));
+    case 'c_aprovacao': return diz(conv, await daBase('aprovacao'));
+    case 'c_pagina': return diz(conv, await txt('como_pagina', { link: COMO_TRABALHAR_URL }));
+    case 'e_como': return materialComo(conv);
+    case 'e_dados': return diz(conv, await txt('mat_dados'));
+    case 'r_recesso': return diz(conv, await daBase('recesso', await txt('handoff_fora', { quando: await quandoVolta() })));
+    case 'r_feriados': return diz(conv, await daBase('feriados'));
+    case 'r_horario': return diz(conv, await daBase('horario', 'nosso atendimento é ' + (await horarioTexto()) + ' 🫂'));
     case 'm_fin': return contato.perfil === 'responsavel' ? menuFinanceiro(conv) : diz(conv, await txt('so_responsavel'));
     case 'f_2via': return financeiro(conv, cli, contato);
     case 'f_pix': return pixFinanceiro(conv, cli, contato);
@@ -801,11 +874,11 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
       if (contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
       await diz(conv, await txt('vencimento_dias'));
       return handoff(conv, { motivo: 'quer trocar o dia de vencimento (menu Financeiro)', cliente: cli });
-    case 'm_grav': return gravacao(conv, cli);
-    case 'm_mat': return material(conv, cli);
+    case 'm_grav': return gravacao(conv);
+    case 'm_mat': return submenu(conv, 'mat_menu', MENU_MATERIAL);
     case 'm_dicas': return dicasMenu(conv);
-    case 'm_rec': return recesso(conv);
-    case 'm_como': return comoTrabalhamos(conv);
+    case 'm_rec': return submenu(conv, 'rec_menu', MENU_RECESSO);
+    case 'm_como': return submenu(conv, 'como_menu', MENU_COMO, 'ver assuntos');
     case 'm_equipe': return handoff(conv, { motivo: 'cliente pediu para falar com a equipe (menu)', cliente: cli });
     case 'o_fim': return diz(conv, await txt('dica_mais'));
     default:

@@ -38,6 +38,23 @@ export const MENU_PADRAO = {
   analise_semanal: 'a análise semanal não faz parte dos planos 💫',
   fin_menu: 'financeiro 💌 o que você precisa?',
   assinatura_pendente: '{nome}, o {doc} do studio pulga está esperando a sua assinatura 💌 o link está no seu e-mail, enviado pela clicksign. acabei de pedir pra reenviarem.',
+  handoff_curto: 'vou chamar a equipe 🫂',
+  grav_menu: 'gravação 🎬 o que você precisa?',
+  grav_agendar: 'bora agendar! 🎬 me manda 2 ou 3 opções de dia e horário (de segunda a sexta) e o endereço da gravação, que eu passo pra equipe confirmar 💫',
+  grav_remarcar_pedido: 'se ainda quiser remarcar, me manda 2 ou 3 opções novas de dia e horário que eu passo pra equipe 💫',
+  grav_manual: 'aqui tá o seu manual de gravação completinho 💌 {link}',
+  grav_sem_manual: 'o seu manual de gravação ainda não está cadastrado aqui. vou pedir pra equipe te mandar 💌',
+  grav_camera: 'e pra deixar o celular na qualidade máxima, qual é o seu?',
+  como_menu: 'como a gente trabalha 💫 escolhe o assunto:',
+  como_pagina: 'aqui tá tudo sobre como a gente trabalha, numa página só 💫 {link}',
+  plano_menu: 'plano e conteúdo 💫 o que você quer saber?',
+  plano_inclui: 'no seu {plano} estão inclusos:\n{itens}',
+  plano_nao_inclui: '\n\nnão inclusos: {itens}',
+  plano_a_confirmar: 'o seu plano ainda está sendo confirmado pela equipe. assim que confirmar, eu consigo te dizer tudinho que está incluso 💌',
+  plano_duvida: 'me conta sua dúvida sobre o plano ou o conteúdo 💫',
+  mat_menu: 'enviar material 📎 escolhe:',
+  mat_dados: 'junto com o material, me conta os 4 dados:\n1. onde (obra e cidade)\n2. o que foi feito\n3. quem (arquiteto e @)\n4. se pode marcar',
+  rec_menu: 'recesso, feriados e atendimento 💫 escolhe:',
   email_pedir: 'pra eu deixar seu cadastro completo, qual seu e-mail? (é só pra avisos, não muda nada do contrato)',
   email_ok: 'anotado ✅ obrigada!',
   email_invalido: 'hmm, esse e-mail parece incompleto 🤔 confere e me manda de novo? se preferir, é só seguir a conversa',
@@ -80,10 +97,43 @@ export const MENU_CLIENTE = [
   { id: 'm_como', titulo: 'Como trabalhamos', descricao: 'diária, prazos, revisões e aprovação' },
   { id: 'm_equipe', titulo: 'Falar com a equipe', descricao: 'chamo alguém do studio pra você' },
 ];
+// submenus do menu principal: cada opção entrega exatamente o que a descrição promete (1 item por assunto)
+export const MENU_GRAVACAO = [
+  { id: 'g_agendar', titulo: 'Agendar gravação', descricao: 'pedir uma data para a diária' },
+  { id: 'g_remarcar', titulo: 'Remarcar gravação', descricao: 'regras e novo pedido de data' },
+  { id: 'g_dicas', titulo: 'Dicas', descricao: 'câmera, lente, luz, áudio e estabilidade' },
+  { id: 'g_manual', titulo: 'Manual e câmera', descricao: 'manual de gravação + configurar o celular' },
+];
+export const MENU_COMO = [
+  { id: 'c_diaria', titulo: 'Diária', descricao: 'duração, tolerância e hora extra' },
+  { id: 'c_prazos', titulo: 'Prazos', descricao: 'quando fica pronto' },
+  { id: 'c_revisoes', titulo: 'Revisões', descricao: 'quantas e como pedir' },
+  { id: 'c_aprovacao', titulo: 'Aprovação', descricao: 'como aprovar feed e stories' },
+  { id: 'c_pagina', titulo: 'Página completa', descricao: 'todas as regras num link' },
+];
+export const MENU_PLANO = [
+  { id: 'p_inclui', titulo: 'O que meu plano inclui' },
+  { id: 'p_entregas', titulo: 'Minhas entregas' },
+  { id: 'p_duvida', titulo: 'Outra dúvida' },
+];
+export const MENU_MATERIAL = [
+  { id: 'e_como', titulo: 'Como mandar' },
+  { id: 'e_dados', titulo: 'Os 4 dados' },
+];
+export const MENU_RECESSO = [
+  { id: 'r_recesso', titulo: 'Recesso de fim de ano' },
+  { id: 'r_feriados', titulo: 'Feriados e prazos' },
+  { id: 'r_horario', titulo: 'Horário de atendimento' },
+];
+export const MENU_CAMERA = [
+  { id: 'd_iphone', titulo: 'iPhone' },
+  { id: 'k_android', titulo: 'Android' },
+];
 // submenu do Financeiro (só o responsável do contrato)
 export const MENU_FINANCEIRO = [
   { id: 'f_2via', titulo: '2ª via do boleto', descricao: 'boletos em aberto, com o link' },
   { id: 'f_pix', titulo: 'Pix copia e cola', descricao: 'o pix da cobrança em aberto' },
+  { id: 'f_nf', titulo: 'Nota fiscal', descricao: 'a nota do último pagamento' },
   { id: 'f_venc', titulo: 'Mudar o vencimento', descricao: 'dias 10 ou 20, com a equipe' },
 ];
 export const MENU_VISITANTE = [
