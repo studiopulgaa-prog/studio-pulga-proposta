@@ -5,6 +5,8 @@ import { AsyncLocalStorage } from 'async_hooks';
 import { get, um, ins, upd, contar, agoraIso, primeiraVez, config, alerta, mascTel, mascEmail } from './_wadb.js';
 import { rpc } from './_email.js';
 import { texto, lista, botoes, template, imagem, marcarLida, normTel, variantesTel } from './_wa.js';
+import { csNotificarSignatario, tokenConfigurado as tokenCs } from './_clicksign.js';
+import { diasUteisDesde } from './_assinaturas.js';
 import { enviarEmail, emailValido, esc } from './_resend.js';
 import { responderIA, iaLigada, iaConfig, limparSaida, pedeHumano } from './_waia.js';
 import { kbAtiva, kbPorChave, kbParaIA, excecoesDe, buscarKb } from './_kb.js';
@@ -727,8 +729,23 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     estado.passo = null; delete estado.email_erro;
   }
   const resp = await fluxoCliente(conv, cli, contato, estado, e, t, ctx);
-  await talvezPedirEmail(conv, contato, e);
+  const avisou = await avisoAssinatura(conv, cli, contato, e).catch((err) => { console.error('assinatura', err && err.message); return false; });
+  if (!avisou) await talvezPedirEmail(conv, contato, e);
   return resp;
+}
+// ---------- contrato/aditivo esperando a assinatura do cliente na Clicksign (lembra na próxima conversa do responsável) ----------
+async function avisoAssinatura(conv, cli, contato, e) {
+  if (!contato || contato.perfil !== 'responsavel' || e.tipo === 'sticker') return false;
+  let L; try { L = await get('wa_assinaturas', { cliente_id: cli.id, status: 'pendente' }, 'created_at asc', 5); } catch (er) { return false; }   // sem o SQL
+  const a = (L || [])[0]; if (!a) return false;
+  if (a.conversa_avisada_em && diasUteisDesde(a.conversa_avisada_em) < 3) return false;   // na conversa: no máximo a cada 3 dias úteis
+  const ult = [a.ultimo_lembrete_em, a.conversa_avisada_em].filter(Boolean).sort().pop();
+  if (ult && diaBR(Date.parse(ult)) === diaBR()) return false;                                // já lembrou hoje
+  const c2 = await um('wa_conversas', { id: conv.id }); if (!c2 || c2.modo === 'humano' || (c2.estado_fluxo || {}).passo) return false;
+  await upd('wa_assinaturas', { envelope_id: a.envelope_id }, { conversa_avisada_em: agoraIso(), updated_at: agoraIso() });
+  await diz(c2, await txt('assinatura_pendente', { nome: primeiro(contato.nome || cli.nome_contato || '') || 'oi', doc: a.documento || 'contrato' }));
+  if (a.signer_id && tokenCs()) { const r = await csNotificarSignatario(a.envelope_id, a.signer_id, null); if (!r.ok) console.error('clicksign notificar', r.erro); }
+  return true;
 }
 // ---------- e-mail do contato: pede UMA vez (de novo só depois de 30 dias) ----------
 const EMAIL_NO_TEXTO = /[^\s<>()"',;:]+@[^\s<>()"',;:]+/;
@@ -845,7 +862,8 @@ async function simular(pergunta, { perfil, plano, cliente }) {
     const pa = await proximaAbertura(), av = (await avisosAtivos()).find((a) => a.fechado !== false);
     aviso = av ? await txt('recesso_fora', { aviso: av.texto || 'recesso', quando: pa.texto, volta: pa.dia ? pa.dia.slice(8, 10) + '/' + pa.dia.slice(5, 7) : pa.texto }) : await txt('fora_horario', { quando: pa.texto, horario: await horarioTexto() });
   }
-  const junta = (x) => ({ ...x, resposta: (aviso ? aviso + '\n\n' : '') + x.resposta, detalhe: (aviso ? '(fora do horário/recesso: aviso antes) ' : '') + x.detalhe });
+  let depois = '';   // lembrete de assinatura pendente (cliente real, responsável)
+  const junta = (x) => ({ ...x, resposta: (aviso ? aviso + '\n\n' : '') + x.resposta + (depois ? '\n\n' + depois : ''), detalhe: (aviso ? '(fora do horário/recesso: aviso antes) ' : '') + x.detalhe + (depois ? ' · depois: lembrete de assinatura pendente na Clicksign' : '') });
   const handoffTxt = async (motivo) => junta({ resposta: await textoHandoff(), origem: 'menu', detalhe: 'passa para a equipe' + (motivo ? ': ' + motivo : '') });
   if (perfil === 'visitante') {
     if (pedeHumano(t)) return handoffTxt();
@@ -863,6 +881,9 @@ async function simular(pergunta, { perfil, plano, cliente }) {
   if (cliente) { cli = await um('wa_clientes', { id: cliente }); if (cli) contato.nome = cli.nome_contato || cli.nome_responsavel || 'Teste'; }
   if (!cli) cli = { id: null, nome: 'Cliente de teste', nome_contato: 'Teste', status: 'ativo', plano: ['v1', 'p1', 'p2', 'p3'].includes(plano) ? plano : null, plano_status: ['v1', 'p1', 'p2', 'p3'].includes(plano) ? 'confirmado' : 'a_confirmar', vencimento_dia: 10 };
   const ref = cli.id ? ' · cliente: ' + cli.nome : '';
+  if (cli.id && contato.perfil === 'responsavel') {
+    try { const a = ((await get('wa_assinaturas', { cliente_id: cli.id, status: 'pendente' }, 'created_at asc', 1)) || [])[0]; if (a) depois = await txt('assinatura_pendente', { nome: primeiro(contato.nome) || 'oi', doc: a.documento || 'contrato' }); } catch (er) { /* sem o SQL */ }
+  }
   if (SAUDACAO_SO.test(t) || /^menu$/i.test(t)) { const m = await config('textos_menu', MENU_PADRAO); return junta({ resposta: (m.saudacao_cliente || MENU_PADRAO.saudacao_cliente).replace('{nome}', primeiro(contato.nome)) + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'saudação: mostra o menu' + ref }); }
   if (contato.perfil !== 'responsavel' && restritoEquipe(t) && !/falar com a equipe/i.test(t)) return junta({ resposta: await txt('so_responsavel_equipe'), origem: 'menu', detalhe: 'regra: equipe não trata esse assunto' + ref });
   if (pedeHumano(t)) return handoffTxt();

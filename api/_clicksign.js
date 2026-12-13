@@ -32,13 +32,15 @@ export function hmacOk(cru, headers) {
 }
 
 // ---------- API 3.0 (JSON:API) ----------
-async function api(caminho) {
+async function api(caminho, corpo = null) {
   const tok = process.env.CLICKSIGN_TOKEN; if (!tok) return { ok: false, erro: 'falta a variável CLICKSIGN_TOKEN' };
   const url = BASE + caminho;
   for (const auth of [tok, 'Bearer ' + tok]) {   // a documentação atual pede o token puro; o "Bearer" fica de reserva
     const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 12000);
     try {
-      const r = await fetch(url, { headers: { Authorization: auth, Accept: 'application/vnd.api+json' }, signal: ctrl.signal });
+      const op = corpo ? { method: 'POST', headers: { Authorization: auth, Accept: 'application/vnd.api+json', 'Content-Type': 'application/vnd.api+json' }, body: JSON.stringify(corpo), signal: ctrl.signal }
+        : { headers: { Authorization: auth, Accept: 'application/vnd.api+json' }, signal: ctrl.signal };
+      const r = await fetch(url, op);
       if (r.status === 401 && auth === tok) continue;
       if (!r.ok) return { ok: false, erro: 'Clicksign respondeu ' + r.status, status: r.status };
       return { ok: true, j: await r.json().catch(() => ({})) };
@@ -48,6 +50,11 @@ async function api(caminho) {
   return { ok: false, erro: 'token da Clicksign recusado (401)' };
 }
 const dados = (r) => (r.ok && r.j && Array.isArray(r.j.data) ? r.j.data : []);
+// usados pelos lembretes de assinatura (api/_assinaturas.js): leitura e o pedido de reenvio do e-mail da Clicksign
+export const csListar = async (caminho) => { const r = await api(caminho); return r.ok ? { ok: true, lista: dados(r) } : r; };
+export const csNotificarSignatario = (envelopeId, signerId, mensagem) =>
+  api(`/envelopes/${encodeURIComponent(envelopeId)}/signers/${encodeURIComponent(signerId)}/notifications`, { data: { type: 'notifications', attributes: mensagem ? { message: String(mensagem).slice(0, 500) } : {} } });
+export const STUDIO_EMAIL = /studiopulga|studio\.pulga/i;
 const arquivoAssinado = (d) => { const f = d && d.links && d.links.files; return (f && (f.signed || f.ziped_signed)) || (d && d.attributes && d.attributes.signed_file_url) || null; };
 
 // só baixa de hosts da Clicksign / armazenamento dela (evita que o webhook nos faça buscar qualquer URL)
@@ -256,6 +263,8 @@ export async function webhook(req, res, corpoCru) {
   const idEvento = 'cs:' + key;
   if (!(await ins('wa_eventos', { id: idEvento.slice(0, 200), origem: 'clicksign' }, true))) return res.status(200).json({ ok: true, repetido: true });
   try {
+    const envId = (b.envelope && b.envelope.id) || doc.envelope_id || null;
+    if (envId) { try { await upd('wa_assinaturas', { envelope_id: envId }, { status: 'assinado', updated_at: agoraIso() }); } catch (e) { /* sem o SQL dos lembretes */ } }
     const r = await processarDocumento({ doc, envelopeId: (b.envelope && b.envelope.id) || null, ocorridoEm: b.event.occurred_at || null });
     if (!r.ok && r.tentarDeNovo) { await del('wa_eventos', { id: idEvento.slice(0, 200) }); return res.status(500).json({ ok: false }); }   // a Clicksign tenta de novo
     if (!r.ok) await alerta('contrato', { resumo: 'contrato finalizado na Clicksign, mas ' + r.erro + ': confira e cadastre o plano à mão' });

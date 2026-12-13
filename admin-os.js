@@ -727,7 +727,24 @@ window.spDoc = window.spDoc || (function () {
     var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, 'Em aberto')); w.appendChild(hd);
     var L = E('div', 'os-list'); w.appendChild(L);
     if (!F.abertos.length) vazio(L, 'Nada em aberto.');
-    F.abertos.forEach(function (p) { var x = li(p.valor, 'vence ' + p.vencimento, null, E('span', 'os-b ' + (p.dias > 0 ? 'er' : p.dias === 0 ? 'al' : 'ok'), p.dias > 0 ? 'atrasada ' + p.dias + 'd' : p.dias === 0 ? 'vence hoje' : 'a vencer')); if (p.link) { var a = E('a', 'os-btn sm', 'Abrir'); a.href = p.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; x.appendChild(a); } L.appendChild(x); });
+    F.abertos.forEach(function (p) { var x = li(p.valor, 'vence ' + p.vencimento + (p.descricao ? ' · ' + p.descricao : ''), null, E('span', 'os-b ' + (p.dias > 0 ? 'er' : p.dias === 0 ? 'al' : 'ok'), p.dias > 0 ? 'atrasada ' + p.dias + 'd' : p.dias === 0 ? 'vence hoje' : 'a vencer')); var st = selTipo({id: p.id, cliente: r.cliente.nome, cliente_id: r.cliente.id, valor: p.valor, tipo: p.tipo, tipo_marcado: p.tipo_marcado, descricao: p.descricao}, function () { osFicha(r.cliente.id); }); st.className = 'os-ft'; x.classList.add('os-li-w'); x.appendChild(st); if (p.link) { var a = E('a', 'os-btn sm', 'Abrir'); a.href = p.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; x.appendChild(a); } L.appendChild(x); });
+    var bsr = B('os-btn sm', 'Simular régua deste cliente', function () {
+      bsr.disabled = true;
+      wa('regua_simular_cliente', {id: r.cliente.id}).then(function (y) {
+        bsr.disabled = false; if (!y.ok) return msg(y.erro || 'erro', true);
+        var cx = E('div', 'os-sim');
+        cx.appendChild(E('p', 'card-sub', y.destinatario ? 'Recebe a cobrança: ' + y.destinatario.nome + ' (final ' + y.destinatario.final + ')' + (y.destinatario.marcado ? '' : ', 1º responsável (padrão)') : 'Nenhum responsável verificado: a régua não manda WhatsApp (só o e-mail do Asaas).'));
+        if (!y.cobrancas.length) cx.appendChild(E('p', 'card-sub', 'Nada em aberto no Asaas agora.'));
+        y.cobrancas.forEach(function (cb) {
+          cx.appendChild(E('h3', null, cb.valor + ' · vence ' + cb.vencimento + ' · ' + (cb.tipo === 'projeto' ? 'Projeto (site)' : 'Mensalidade') + ' (' + cb.tipo_origem + ')'));
+          var ul = E('ul', 'os-sim-l'); cb.etapas.forEach(function (et) { var li2 = E('li'); li2.appendChild(E('b', null, et.etapa + ': ')); li2.appendChild(document.createTextNode(et.texto)); ul.appendChild(li2); });
+          var lp = E('li'); lp.appendChild(E('b', null, 'pago: ')); lp.appendChild(document.createTextNode(cb.pago + ' (só se já houve cobrança de atraso)')); ul.appendChild(lp);
+          cx.appendChild(ul);
+        });
+        hModal('Simulação da régua · ' + y.cliente, 'Nada é enviado. Textos que sairiam em cada etapa:', function (corpo) { corpo.appendChild(cx); }, [{t: 'Fechar', f: hFechar}]);
+      });
+    });
+    hd.appendChild(bsr);
     var hd2 = E('div', 'os-blk-hd'); hd2.appendChild(E('h2', null, 'Últimos pagamentos')); w.appendChild(hd2);
     var L2 = E('div', 'os-list'); w.appendChild(L2); if (!F.pagos.length) vazio(L2, 'Nenhum pagamento encontrado.');
     F.pagos.forEach(function (p) { L2.appendChild(li(p.valor, 'vencimento ' + p.vencimento + (p.pago_em ? ' · pago em ' + p.pago_em.split('-').reverse().join('/') : ''), null, E('span', 'os-b ok', 'Pago'))); });
@@ -754,7 +771,7 @@ window.spDoc = window.spDoc || (function () {
   }
   // equipe do cliente: responsável(is) + colaboradores que falam com o suporte pelo WhatsApp
   function abaEquipe(w, r) {
-    var c = r.cliente, ju = EU() === 'ju';
+    var c = r.cliente, ju = EU() === 'ju', COB = null;
     var f = E('div', 'card os-eq-f'); f.appendChild(E('b', null, 'Adicionar pessoa da equipe do cliente'));
     f.appendChild(E('p', 'os-eq-p', 'Entra já verificada como equipe: fala de gravação, material, stories, prazos e plano. Financeiro, contrato e cancelamento ficam só com o responsável.'));
     var cpo = function (rot, ph, max, tipo) { var l = E('label', 'os-eq-l'); l.appendChild(E('span', null, rot)); var i = E('input', 'inp'); i.type = tipo || 'text'; i.placeholder = ph; i.maxLength = max; l.appendChild(i); f.appendChild(l); return i; };
@@ -774,6 +791,8 @@ window.spDoc = window.spDoc || (function () {
         var faz = function (acao, ok) { return function () { wa(acao, {id: x.id}).then(function (y) { if (!y.ok) return msg(y.erro || 'erro', true); msg(ok); osFicha(c.id); }); }; };
         if (!resp && !ju && x.ativo !== false) ac.appendChild(B('os-btn sm', 'Tornar responsável', faz('contato_promover', 'Agora é responsável.')));
         if (!resp || !ju) ac.appendChild(x.ativo === false ? B('os-btn sm', 'Reativar', faz('contato_reativar', 'Reativado.')) : B('os-btn sm', 'Desativar', faz('contato_desativar', 'Desativado: não fala mais com o suporte.')));
+        if (resp && x.sql_cobranca && COB && COB.id === x.id) row.appendChild(E('span', 'os-b al', x.recebe_cobranca ? 'Recebe a cobrança' : 'Recebe a cobrança (padrão)'));
+        if (resp && !ju && x.sql_cobranca && x.ativo !== false && x.verificado && !(COB && COB.id === x.id)) ac.appendChild(B('os-btn sm', 'Receber cobrança', faz('contato_cobranca', 'Agora só este responsável recebe a régua de cobrança.')));
         var fe = null;
         if (x.sql_email && (!resp || !ju)) ac.appendChild(B('os-btn sm', 'Editar e-mail', function () {
           if (fe) { fe.remove(); fe = null; return; }
@@ -790,6 +809,9 @@ window.spDoc = window.spDoc || (function () {
         box.appendChild(row);
       });
     };
+    // quem recebe a régua de cobrança: o marcado ou, sem marcação, o 1º responsável verificado
+    var RV = r.contatos.filter(function (x) { return x.perfil === 'responsavel' && x.ativo !== false && x.verificado; }).sort(function (a, b) { return String(a.criado_em || '').localeCompare(String(b.criado_em || '')) || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR') || String(a.telefone).localeCompare(String(b.telefone)); });
+    COB = RV.filter(function (x) { return x.recebe_cobranca; })[0] || RV[0] || null;
     grupo('Responsável(is)', r.contatos.filter(function (x) { return x.perfil === 'responsavel'; }), true);
     grupo('Equipe do cliente', r.contatos.filter(function (x) { return x.perfil !== 'responsavel'; }), false);
   }
@@ -834,6 +856,15 @@ window.spDoc = window.spDoc || (function () {
     var corpo = E('div'); corpo.id = 'osFinCorpo'; sc.appendChild(corpo); sk(corpo, 6);
     wa('financeiro').then(function (r) { FN.d = r; desenhaFin(); });
   }
+  // tipo da cobrança: Automático (pela descrição do Asaas), Mensalidade ou Projeto
+  function selTipo(c, depois) {
+    var td = E('td'), sl = E('select', 'inp sm'); sl.setAttribute('aria-label', 'Tipo da cobrança de ' + c.cliente + ' (' + c.valor + ')');
+    [['auto', 'Automático (' + (c.tipo === 'projeto' && !c.tipo_marcado ? 'projeto' : 'mensalidade') + ')'], ['mensalidade', 'Mensalidade'], ['projeto', 'Projeto (site)']].forEach(function (o) { var x = E('option', null, o[1]); x.value = o[0]; sl.appendChild(x); });
+    sl.value = c.tipo_marcado ? c.tipo : 'auto'; if (c.descricao) sl.title = c.descricao;
+    sl.addEventListener('click', function (ev) { ev.stopPropagation(); });
+    sl.addEventListener('change', function () { sl.disabled = true; wa('cobranca_tipo', {pagamento: c.id, tipo: sl.value, cliente_id: c.cliente_id}).then(function (x) { sl.disabled = false; if (!x.ok) return msg(x.erro || 'erro', true); msg('Tipo da cobrança salvo.'); if (depois) depois(); }); });
+    td.appendChild(sl); return td;
+  }
   function desenhaFin() {
     var kp = limpa($('osFinK')), w = limpa($('osFinCorpo')), r = FN.d; if (!w) return;
     if (!r || !r.ok || !r.kpi) { erro(w, (r && r.erro) || 'Não foi possível carregar.', osFin); return; }
@@ -850,12 +881,13 @@ window.spDoc = window.spDoc || (function () {
     if (!L.length) vazio(w, 'Nenhuma cobrança neste filtro.');
     else {
       var tw = E('div', 'os-tw'), t = E('table', 'os-t'); tw.appendChild(t);
-      var th = E('thead'), tr = E('tr'); ['Cliente', 'Vencimento', 'Valor', 'Situação', 'Régua', 'Próxima ação', ''].forEach(function (h, i) { var x = E('th', null, h); x.scope = 'col'; if (i === 2) x.style.textAlign = 'right'; tr.appendChild(x); }); th.appendChild(tr); t.appendChild(th);
+      var th = E('thead'), tr = E('tr'); ['Cliente', 'Vencimento', 'Valor', 'Tipo', 'Situação', 'Régua', 'Próxima ação', ''].forEach(function (h, i) { var x = E('th', null, h); x.scope = 'col'; if (i === 2) x.style.textAlign = 'right'; tr.appendChild(x); }); th.appendChild(tr); t.appendChild(th);
       var tb = E('tbody'); t.appendChild(tb);
       L.forEach(function (c) {
         var r2 = E('tr'); if (c.cliente_id) { r2.tabIndex = 0; r2.addEventListener('click', function (ev) { if (ev.target.closest('button,a')) return; osFicha(c.cliente_id); }); } else r2.style.cursor = 'default';
         var c0 = E('td'); c0.appendChild(E('b', null, c.cliente)); r2.appendChild(c0);
         r2.appendChild(E('td', null, c.vencimento)); r2.appendChild(E('td', 'n', c.valor));
+        r2.appendChild(selTipo(c, function () { osFin(); }));
         var c3 = E('td'); c3.appendChild(E('span', 'os-b ' + (c.dias > 0 ? 'er' : c.dias === 0 ? 'al' : ''), c.dias > 0 ? 'Atrasada ' + c.dias + 'd' : c.dias === 0 ? 'Vence hoje' : 'A vencer')); r2.appendChild(c3);
         r2.appendChild(E('td', null, c.etapas.length ? c.etapas.map(function (e) { return e.etapa + (e.simulado ? '*' : ''); }).join(' → ') : '—'));
         r2.appendChild(E('td', null, c.proxima));
@@ -870,7 +902,7 @@ window.spDoc = window.spDoc || (function () {
         r2.appendChild(c6); tb.appendChild(r2);
       });
       w.appendChild(tw);
-      w.appendChild(E('p', 'card-sub', '* simulação (com WHATSAPP_ATIVO desligado nada sai para o cliente). Etapas: D-3, D0, D+2, D+5 (aviso de pausa), D+6 (pausa), D+10 (equipe).'));
+      w.appendChild(E('p', 'card-sub', '* simulação (com WHATSAPP_ATIVO desligado nada sai para o cliente). Mensalidade: D-3, D0, D+2, D+5 (aviso de pausa), D+6 (pausa), D+10 (equipe). Projeto (site, entrada, aditivo): só D+2, D+5 (desenvolvimento do site pausado) e D+10, sem pausar o cliente. A régua vai só para quem recebe a cobrança (aba Equipe do cliente).'));
     }
     var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, 'Histórico de envios da régua')); hd.appendChild(E('span', null, String(r.historico.length))); w.appendChild(hd);
     var H = E('div', 'os-list'); w.appendChild(H);

@@ -37,6 +37,7 @@ export const MENU_PADRAO = {
   v1_roteiro: 'na gravação você tem auxílio, direcionamento, direção criativa e comandos de apoio do videomaker; o conteúdo dos vídeos é alinhado com você 💫',
   analise_semanal: 'a análise semanal não faz parte dos planos 💫',
   fin_menu: 'financeiro 💌 o que você precisa?',
+  assinatura_pendente: '{nome}, o {doc} do studio pulga está esperando a sua assinatura 💌 o link está no seu e-mail, enviado pela clicksign. acabei de pedir pra reenviarem.',
   email_pedir: 'pra eu deixar seu cadastro completo, qual seu e-mail? (é só pra avisos, não muda nada do contrato)',
   email_ok: 'anotado ✅ obrigada!',
   email_invalido: 'hmm, esse e-mail parece incompleto 🤔 confere e me manda de novo? se preferir, é só seguir a conversa',
@@ -99,6 +100,12 @@ export const TEMPLATES = [
   { name: 'aviso_atraso_pausa', texto: 'oi, {{1}}. a mensalidade do studio pulga que venceu dia {{2}} ({{3}}) segue em aberto há 5 dias. {{4}}, com atraso acima de 5 dias corridos os serviços ficam pausados a partir de amanhã até a regularização, sem compensação pelas entregas do período, com multa de 2% e juros de 1% ao mês. pra evitar a pausa, é só pagar por aqui: {{5}} qualquer dúvida, me chama!', ex: ['Ana', '10/12', 'R$ 2.490,00', 'conforme a cláusula 5.4 do contrato', 'https://www.asaas.com/i/exemplo'] },
   { name: 'servicos_pausados', texto: 'oi, {{1}}. como a mensalidade que venceu dia {{2}} segue em aberto, os serviços do studio pulga estão pausados a partir de hoje, conforme o contrato. assim que o pagamento cair, a gente retoma tudo: {{3}} qualquer dúvida, me chama por aqui.', ex: ['Ana', '10/12', 'https://www.asaas.com/i/exemplo'] },
   { name: 'pagamento_confirmado', texto: 'tudo certinho, {{1}}! recebemos seu pagamento de {{2}}. {{3}} obrigada! 💫', ex: ['Ana', 'R$ 2.490,00', 'os serviços já voltaram com tudo.'] },
+  // cobrança de PROJETO (site, entrada, aditivo): nunca fala em pausa dos serviços de marketing
+  { name: 'site_pagamento_nao_identificado', texto: 'oi, {{1}}! ainda não identificamos o pagamento da entrada do site ({{2}}, venceu dia {{3}}). segue o link: {{4}}. se já pagou, me manda o comprovante por aqui 💌', ex: ['Ana', 'R$ 1.500,00', '10/12', 'https://www.asaas.com/i/exemplo'] },
+  { name: 'site_aviso_pausa', texto: 'oi, {{1}}. o pagamento da entrada do site ({{2}}) segue em aberto. enquanto não for regularizado, o DESENVOLVIMENTO DO SITE fica pausado. a gestão das redes sociais continua normalmente. link para pagamento: {{3}} 💌', ex: ['Ana', 'R$ 1.500,00', 'https://www.asaas.com/i/exemplo'] },
+  { name: 'site_pagamento_confirmado', texto: 'tudo certinho, {{1}}! recebemos o pagamento do site ({{2}}). o desenvolvimento do site segue normalmente 💫', ex: ['Ana', 'R$ 1.500,00'] },
+  // assinatura pendente na Clicksign (o link vai no e-mail da Clicksign; a API não devolve o link)
+  { name: 'lembrete_assinatura', texto: 'oi, {{1}}! o {{2}} do studio pulga está esperando a sua assinatura. o link está no seu e-mail, enviado pela clicksign (acabei de pedir pra reenviarem). qualquer dúvida, me chama por aqui 💌', ex: ['Ana', 'contrato'] },
   { name: 'proposta_studio', texto: 'hellouuu, {{1}}! sua proposta exclusiva do studio pulga tá pronta 💌 é só abrir o link: {{2}} ela fica disponível até {{3}}. qualquer dúvida, me chama por aqui!', ex: ['Ana', 'https://proposta.studiopulga.com.br/p/exemplo', '30/12'] },
   { name: 'retomar_conversa', texto: 'oi, {{1}}! tenho uma atualização pra você sobre {{2}}. me responde aqui quando puder 💌', ex: ['Ana', 'a sua proposta'] },
   { name: 'autorizar_equipe', texto: 'oi, {{1}}! o número final {{2}} ({{3}}) quer entrar no suporte do studio pulga como equipe da {{4}}. responda SIM para autorizar ou NÃO para recusar.', ex: ['Ana', '1234', 'Bia', 'Arquitetura Exemplo'] },

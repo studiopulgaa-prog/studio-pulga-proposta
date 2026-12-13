@@ -386,3 +386,10 @@ button.os-pend-m:hover b{text-decoration:underline;}
 .os-eq-em{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;margin:-4px 0 8px}
 .os-eq-em .inp{flex:1 1 220px;min-width:0}
 .os-eq-em .os-eq-p{flex-basis:100%;margin:0}
+
+.os-ft{margin-left:auto}.os-ft .inp{max-width:190px}
+.os-sim{max-height:60vh;overflow:auto}
+.os-sim h3{font-size:14px;margin:14px 0 6px}.os-sim-l{margin:0;padding-left:18px;font-size:13px;line-height:1.45}.os-sim-l li{margin:4px 0}
+.os-li-w{flex-wrap:wrap}
+.os-li-w .g{min-width:160px;flex:1 1 200px}
+@media (max-width:640px){.os-li-w .os-ft{flex-basis:100%;margin-left:0}.os-li-w .os-ft .inp{max-width:none;width:100%}}

@@ -6,7 +6,7 @@ import { rpc } from './_email.js';
 import { get, um, ins, upd, contar, agoraIso, config, salvarConfig } from './_wadb.js';
 import { texto as waTexto, normTel } from './_wa.js';
 import { abertosEntre, abertosDoCliente, ultimosPagos, recebidosEntre, asaasConfigurado, brl, dataBR } from './_asaas.js';
-import { hojeBR, diasDesde, proximaEtapa } from './_regua.js';
+import { hojeBR, diasDesde, proximaEtapa, tipoCobranca, tiposMarcados } from './_regua.js';
 import { chavePublica, pushConfigurado, notificar } from './_push.js';
 import { NOMES as PLANOS } from './_planos.js';
 const planoNome = (c) => (c && PLANOS[c.plano]) || (c && c.plano) || '';
@@ -177,7 +177,7 @@ export async function ficha(u, id) {
     ok: true,
     cliente: { id: c.id, nome: c.nome, contato: c.nome_contato, status: c.status, plano: planoNome(c), plano_codigo: c.plano || null, plano_status: c.plano_status || null, plano_alterado_por: c.plano_alterado_por || null, plano_alterado_em: c.plano_alterado_em || null, rascunho: ehRascunho(c), excecoes: c.excecoes || null, excecoes_marcadores: Array.isArray(c.excecoes_marcadores) ? c.excecoes_marcadores : [], contrato_assinado_em: c.contrato_assinado_em || null, vigencia_ate: c.vigencia_ate || null, tem_contrato: !!c.clicksign_id, vencimento_dia: c.vencimento_dia, drive_url: c.drive_url, manual_gravacao_url: c.manual_gravacao_url, onboarding_url: c.onboarding_url, tem_senha: !!c.onboarding_senha_id, observacoes: c.observacoes, criado_em: c.created_at,
       nicho: c.nicho || null, inicio_contrato: c.inicio_contrato || null, termino: terminoDe(c), dias_termino: diasAte(terminoDe(c)), nome_fantasia: c.nome_fantasia || null, razao_social: c.razao_social || null, endereco: c.endereco || null, instagram: c.instagram || null, nome_responsavel: c.nome_responsavel || null, clicksign_url: c.clicksign_url || null, proposta_id: c.proposta_id || null },
-    contatos: ct.map((x) => ({ id: x.id, nome: x.nome, cargo: x.cargo || null, email: x.email || null, sql_email: 'email' in x, telefone: x.telefone, perfil: x.perfil, verificado: !!x.verificado_em, ativo: x.ativo })),
+    contatos: ct.map((x) => ({ id: x.id, nome: x.nome, cargo: x.cargo || null, email: x.email || null, sql_email: 'email' in x, recebe_cobranca: !!x.recebe_cobranca, sql_cobranca: 'recebe_cobranca' in x, criado_em: x.created_at || null, telefone: x.telefone, perfil: x.perfil, verificado: !!x.verificado_em, ativo: x.ativo })),
     conversas: convs.map((v) => ({ id: v.id, telefone: v.telefone, modo: v.modo, ultima: v.ultima_msg_em, nao_lidas: v.nao_lidas })),
     notas, sql: await sqlPronto(),
     pendencias: await NV.pendenciasDe(c.id).catch(() => null),   // checklist do cliente novo (parte 3)
@@ -193,7 +193,8 @@ export async function ficha(u, id) {
     if (c.asaas_customer_id && asaasConfigurado()) {
       const [ab, pg] = await Promise.all([abertosDoCliente(c.asaas_customer_id), ultimosPagos(c.asaas_customer_id, 6)]);
       const hoje = hojeBR();
-      out.financeiro = { abertos: ab.ok ? ab.lista.map((p) => ({ id: p.id, valor: brl(p.valor), vencimento: dataBR(p.vencimento), dias: diasDesde(p.vencimento, hoje), link: p.link })) : [], pagos: pg.map((p) => ({ valor: brl(p.valor), vencimento: dataBR(p.vencimento), pago_em: p.pago_em })), erro: ab.ok ? null : ab.erro };
+      const mk = ab.ok ? await tiposMarcados(ab.lista.map((p) => p.id)) : {};
+      out.financeiro = { abertos: ab.ok ? ab.lista.map((p) => ({ id: p.id, valor: brl(p.valor), vencimento: dataBR(p.vencimento), dias: diasDesde(p.vencimento, hoje), link: p.link, descricao: p.descricao || '', tipo: tipoCobranca(p, mk[p.id]), tipo_marcado: !!mk[p.id] })) : [], pagos: pg.map((p) => ({ valor: brl(p.valor), vencimento: dataBR(p.vencimento), pago_em: p.pago_em })), erro: ab.ok ? null : ab.erro };
       pg.forEach((p) => linha.push({ tipo: 'pagamento', em: (p.pago_em || p.vencimento) + 'T12:00:00-03:00', texto: 'Pagamento recebido · ' + brl(p.valor) }));
       const env = (await get('wa_regua_envios', { cliente_id: id }, 'enviado_em desc', 30)) || [];
       out.financeiro.regua = env.map((e) => ({ etapa: e.etapa, em: e.enviado_em, simulado: e.simulado }));
@@ -239,13 +240,16 @@ export async function financeiro() {
   const { cli, porAsaas } = await clientesMapa();
   const envios = (await get('wa_regua_envios', {}, 'enviado_em desc', 1000)) || [];
   const nome = {}; cli.forEach((c) => { nome[c.id] = c.nome; });
+  const mk = await tiposMarcados(ab.lista.map((p) => p.id));
   const cob = ab.lista.map((p) => {
     const c = porAsaas[p.cliente], d = diasDesde(p.vencimento, hoje);
     const env = envios.filter((e) => e.asaas_payment_id === p.id);
     const feitas = {}; env.forEach((e) => { feitas[e.etapa] = e.enviado_em; });
-    const prox = proximaEtapa(d, feitas, hoje);
+    const tipo = tipoCobranca(p, mk[p.id]);
+    const prox = proximaEtapa(d, feitas, hoje, tipo);
     return { id: p.id, cliente: c ? c.nome : '(sem vínculo)', cliente_id: c ? c.id : null, status_cliente: c ? c.status : null, valor: brl(p.valor), valor_n: Number(p.valor || 0), vencimento: dataBR(p.vencimento), venc_iso: p.vencimento, dias: d, status: p.status, link: p.link,
-      etapas: env.map((e) => ({ etapa: e.etapa, em: e.enviado_em, simulado: e.simulado })), proxima: feitas.pular ? 'régua pulada' : prox ? prox.etapa : (d < -3 ? 'D-3 em ' + (-3 - d) + ' dia(s)' : '—') };
+      descricao: p.descricao || '', tipo, tipo_marcado: !!mk[p.id],
+      etapas: env.map((e) => ({ etapa: e.etapa, em: e.enviado_em, simulado: e.simulado })), proxima: feitas.pular ? 'régua pulada' : prox ? prox.etapa : (tipo === 'projeto' ? (d < 2 ? 'D+2 em ' + (2 - d) + ' dia(s)' : '—') : (d < -3 ? 'D-3 em ' + (-3 - d) + ' dia(s)' : '—')) };
   }).sort((a, b) => b.dias - a.dias);
   return {
     ok: true,

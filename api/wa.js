@@ -11,7 +11,8 @@ import * as OS from './_os.js';
 import { get, um, ins, upd, del, contar, agoraIso, config as cfg, salvarConfig, primeiraVez, alerta, mascTel } from './_wadb.js';
 import { assinaturaOk, atualizarStatus, texto, template, listarTemplates, criarTemplate, normTel, ativo as waAtivo, configurado as waConfigurado } from './_wa.js';
 import { processarMensagem, processarEco, cnpjValido, docValido, handoff, horarioTexto, simularBot } from './_atendimento.js';
-import { rodarRegua, eventoAsaas, hojeBR, diasDesde } from './_regua.js';
+import { rodarRegua, eventoAsaas, hojeBR, diasDesde, simularReguaCliente } from './_regua.js';
+import { rodarAssinaturas } from './_assinaturas.js';
 import { clientePorCnpj, abertosEntre, asaasConfigurado, brl, dataBR } from './_asaas.js';
 import { iaLigada, usoDoMes, limiteMensal, MODELO, MODELOS, IA_PADRAO, iaConfig, sugerirIA } from './_waia.js';
 import * as KB from './_kb.js';
@@ -81,6 +82,7 @@ async function cronRegua(req, res) {
       for (const c of (L || [])) { await upd('wa_conversas', { id: c.id }, { modo: 'ia', humano_ate: null }); }
       // material do suporte que não subiu para o Drive: nova tentativa (até 3 por arquivo; depois, alerta para a equipe)
       try { r.drive = await DR.processarFila({ prazo: inicio + 55000 }); } catch (e) { r.drive = { erro: 'fila indisponível' }; }
+      try { r.assinaturas = await rodarAssinaturas({ prazo: inicio + 58000 }); } catch (e) { r.assinaturas = { erro: 'indisponível' }; }
     }
     return res.json(r);
   } catch (e) { console.error('regua', e && e.message); return res.status(500).json({ ok: false, erro: 'erro interno' }); }
@@ -147,7 +149,8 @@ function validarCliente(c, fichaNova, rascunho = false) {
 const SO_ISAQUE = new Set(['config', 'config_salvar', 'templates', 'templates_criar', 'teste_envio', 'senhas', 'senha_salvar', 'senha_remover', 'cobranca', 'regua_pular', 'regua_simular',
   'cliente_status', 'cliente_salvar', 'contato_salvar', 'contato_acao', 'asaas_buscar', 'clientes', 'financeiro', 'metas_get', 'metas_salvar',
   'planos_regras', 'planos_regras_salvar', 'plano_definir', 'clicksign_buscar', 'cliente_confirmar', 'kb_lista', 'kb_salvar', 'kb_excluir', 'excecoes_salvar', 'contato_promover',
-  'cnpj_consultar', 'novo_cliente', 'novo_cliente_rascunho', 'asaas_preparar', 'asaas_criar', 'bot_testar']);
+  'cnpj_consultar', 'novo_cliente', 'novo_cliente_rascunho', 'asaas_preparar', 'asaas_criar', 'bot_testar',
+  'cobranca_tipo', 'contato_cobranca', 'regua_simular_cliente', 'assinaturas_simular']);
 
 async function admin(req, res, b) {
   const S = await sessao(req);
@@ -475,6 +478,35 @@ async function admin(req, res, b) {
         await upd('wa_clientes', { id: b.id }, { status: b.status, pausado_por_regua: false, updated_at: agoraIso() }); return res.json({ ok: true });
       }
       case 'regua_simular': return res.json(await rodarRegua({ simularSomente: true }));
+      // tipo da cobrança: mensalidade (régua normal) ou projeto (site: textos próprios, nunca pausa o cliente)
+      case 'cobranca_tipo': {
+        const id = txt(b.pagamento, 40); if (!/^pay_[A-Za-z0-9]+$/.test(id)) return res.json({ ok: false, erro: 'pagamento' });
+        if (!['mensalidade', 'projeto', 'auto'].includes(b.tipo)) return res.json({ ok: false, erro: 'tipo' });
+        try {
+          const ja = await um('wa_cobranca_tipo', { asaas_payment_id: id });
+          const linha = { tipo: b.tipo, atualizado_por: u, updated_at: agoraIso() };   // "auto" = volta a valer a descrição do Asaas
+          if (UUID.test(b.cliente_id || '')) linha.cliente_id = b.cliente_id;
+          if (ja) await upd('wa_cobranca_tipo', { asaas_payment_id: id }, linha); else await ins('wa_cobranca_tipo', { asaas_payment_id: id, ...linha });
+        } catch (e) { return res.json({ ok: false, erro: 'falta rodar o SQL db/2026-12-12_cobranca_assinatura.sql no Supabase' }); }
+        return res.json({ ok: true });
+      }
+      // quem recebe a régua de cobrança (1 por cliente; só responsável verificado)
+      case 'contato_cobranca': {
+        if (!UUID.test(String(b.id || ''))) return res.json({ ok: false, erro: 'id' });
+        const ct = await um('wa_contatos', { id: b.id }); if (!ct || !ct.cliente_id) return res.json({ ok: false, erro: 'contato não encontrado' });
+        if (!('recebe_cobranca' in ct)) return res.json({ ok: false, erro: 'falta rodar o SQL db/2026-12-12_cobranca_assinatura.sql no Supabase' });
+        if (ct.perfil !== 'responsavel' || !ct.ativo || !ct.verificado_em) return res.json({ ok: false, erro: 'só um responsável ativo e verificado recebe a cobrança' });
+        for (const o of (await get('wa_contatos', { cliente_id: ct.cliente_id, recebe_cobranca: true }, null, 10)) || []) if (o.id !== ct.id) await upd('wa_contatos', { id: o.id }, { recebe_cobranca: false });
+        await upd('wa_contatos', { id: ct.id }, { recebe_cobranca: true });
+        await OS.notaAdd(u, ct.cliente_id, `${ct.nome || 'Contato'} (WhatsApp final ${ct.telefone.slice(-4)}) passou a receber a régua de cobrança.`).catch(() => null);
+        return res.json({ ok: true });
+      }
+      case 'regua_simular_cliente': {
+        if (!UUID.test(String(b.id || ''))) return res.json({ ok: false, erro: 'id' });
+        const c = await um('wa_clientes', { id: b.id }); if (!c) return res.json({ ok: false, erro: 'cliente não encontrado' });
+        return res.json(await simularReguaCliente(c));
+      }
+      case 'assinaturas_simular': return res.json(await rodarAssinaturas({ simularSomente: true }));
       case 'senhas': return res.json({ ok: true, lista: ((await get('onboarding_senhas', {}, 'nicho asc', 500)) || []).filter((x) => !x.cliente_id) });
       case 'senha_salvar': {
         const s = b.senha || {}; const o = { nicho: txt(s.nicho, 60), senha: txt(s.senha, 60), url_formulario: txt(s.url_formulario, 300) || null, observacao: txt(s.observacao, 200) || null, ativo: s.ativo !== false };
