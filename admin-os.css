@@ -393,3 +393,7 @@ button.os-pend-m:hover b{text-decoration:underline;}
 .os-li-w{flex-wrap:wrap}
 .os-li-w .g{min-width:160px;flex:1 1 200px}
 @media (max-width:640px){.os-li-w .os-ft{flex-basis:100%;margin-left:0}.os-li-w .os-ft .inp{max-width:none;width:100%}}
+
+/* simulação da régua: texto novo (_v2) */
+.os-sim-v2{margin:6px 0 2px;padding:8px 10px;border-left:3px solid #6E2C14;background:#F4EADD;border-radius:6px}
+.os-sim-pre{white-space:pre-wrap;font:13px/1.45 ui-monospace,Menlo,monospace;margin:6px 0 0;word-break:break-word}

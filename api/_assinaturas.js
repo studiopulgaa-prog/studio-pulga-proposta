@@ -9,7 +9,7 @@ import { get, um, ins, upd, agoraIso, alerta } from './_wadb.js';
 import { template } from './_wa.js';
 import { tokenConfigurado, csListar, csNotificarSignatario, STUDIO_EMAIL } from './_clicksign.js';
 import { avisarEquipe } from './_atendimento.js';
-import { destinatarioCobranca } from './_regua.js';
+import { destinatarioCobranca, statusModelos } from './_regua.js';
 
 export const MAX_LEMBRETES = 5, INTERVALO_UTEIS = 3;
 const DIA = 86400000;
@@ -100,7 +100,9 @@ export async function rodarAssinaturas({ agora = Date.now(), simularSomente = fa
     const d = await destinatario(cli, sg.email);
     if (d) {
       const conv = (await um('wa_conversas', { telefone: d.telefone })) || (await ins('wa_conversas', { telefone: d.telefone }, true));
-      await template(d.telefone, 'lembrete_assinatura', [primeiroNome(d.nome || cli.nome_contato || cli.nome), documento], { origem: 'sistema', conversa_id: conv && conv.id });
+      // versão _v2 (formatada) só depois que a Meta aprovar
+      const modelo = (await statusModelos())['lembrete_assinatura_v2'] === 'APPROVED' ? 'lembrete_assinatura_v2' : 'lembrete_assinatura';
+      await template(d.telefone, modelo, [primeiroNome(d.nome || cli.nome_contato || cli.nome), documento], { origem: 'sistema', conversa_id: conv && conv.id });
     }
     const nt = await csNotificarSignatario(env.id, sg.id, null);
     if (!nt.ok) console.error('clicksign notificar', nt.erro);

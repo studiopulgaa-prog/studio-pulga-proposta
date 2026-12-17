@@ -5,10 +5,11 @@
 // com textos próprios. NUNCA fala em pausa dos serviços de marketing e NUNCA pausa o cliente.
 // Destinatário: 1 por cliente (wa_contatos.recebe_cobranca; sem marcação, o 1º responsável cadastrado).
 import { get, um, ins, upd, agoraIso, alerta } from './_wadb.js';
-import { template, ativo as waAtivo } from './_wa.js';
+import { template, ativo as waAtivo, listarTemplates, esperarEntrega } from './_wa.js';
 import { abertosEntre, abertosDoCliente, pagamento, asaasConfigurado, brl, dataBR } from './_asaas.js';
 import { avisarEquipe } from './_atendimento.js';
-import { TEMPLATES } from './_watextos.js';
+import { TEMPLATES, FATURA_BASE } from './_watextos.js';
+import { referencia, quando, enviarDadosPagamento, mensagensPagamento } from './_pagdados.js';
 
 const DIA = 86400000;
 export const ETAPAS = [
@@ -73,6 +74,52 @@ export function varsDe(etapa, { nome, p, cli, tipo = 'mensalidade' }) {
     default: return [null, []];
   }
 }
+// ---- versão _v2 (formatação nova): só depois que a Meta aprovar o modelo; até lá, a versão atual
+let cacheStatus = { em: 0, mapa: null };
+export async function statusModelos() {
+  if (cacheStatus.mapa && Date.now() - cacheStatus.em < 10 * 60000) return cacheStatus.mapa;
+  const r = await listarTemplates().catch(() => ({ ok: false }));
+  const mapa = {}; if (r && r.ok) for (const t of r.lista || []) mapa[t.name] = t.status;
+  cacheStatus = { em: Date.now(), mapa };
+  return mapa;
+}
+export const _limparCacheStatus = () => { cacheStatus = { em: 0, mapa: null }; };
+const capital = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
+// variáveis da versão _v2 de cada modelo (null se não houver _v2)
+export function varsV2(nomeV1, { nome, p, cli, hoje, pagoEm, frase }) {
+  const valor = brl(p.valor), ref = referencia(p), q = quando(p.vencimento, hoje);
+  const clausula = cli && cli.clausula_atraso ? `conforme a cláusula ${cli.clausula_atraso} do contrato` : 'conforme o contrato';
+  switch (nomeV1) {
+    case 'lembrete_vencimento': case 'cobranca_hoje': case 'pagamento_nao_identificado': case 'servicos_pausados': return [nome, ref, valor, q];
+    case 'aviso_atraso_pausa': return [nome, ref, valor, q, capital(clausula)];
+    case 'pagamento_confirmado': return [nome, valor, dataBR(pagoEm || hoje), capital(frase || 'tudo em dia por aqui.')];
+    case 'site_pagamento_nao_identificado': case 'site_aviso_pausa': return [nome, valor, q];
+    case 'site_pagamento_confirmado': return [nome, valor, dataBR(pagoEm || hoje)];
+    default: return null;
+  }
+}
+// sufixo do botão "Ver fatura" (https://www.asaas.com/i/<sufixo>); sem link nesse formato, a _v2 não serve
+export const sufixoFatura = (link) => (String(link || '').startsWith(FATURA_BASE) ? String(link).slice(FATURA_BASE.length).split(/[?#]/)[0] : null);
+// escolhe o modelo: _v2 aprovado (e com o link certo) ou o atual
+export async function escolherModelo(nomeV1, ctx) {
+  const v2 = TEMPLATES.find((t) => t.v2de === nomeV1);
+  if (!v2) return { nome: nomeV1, v2: false };
+  const st = (await statusModelos())[v2.name];
+  if (st !== 'APPROVED') return { nome: nomeV1, v2: false, motivo: st ? 'v2 ' + String(st).toLowerCase() : 'v2 não criada' };
+  const vars = varsV2(nomeV1, ctx);
+  if (!vars) return { nome: nomeV1, v2: false };
+  if (v2.pagamento) {
+    const suf = sufixoFatura(ctx.p && ctx.p.link);
+    if (!suf) return { nome: nomeV1, v2: false, motivo: 'link da fatura fora do padrão' };
+    return { nome: v2.name, v2: true, vars, botaoUrl: suf, respostaRapida: 'pgdados:' + ctx.p.id, pagamento: true };
+  }
+  return { nome: v2.name, v2: true, vars };
+}
+// a janela de 24 h do WhatsApp está aberta? (o cliente mandou mensagem nas últimas 24 h)
+async function janelaAberta(tel) {
+  const L = await get('wa_mensagens', { telefone: tel, direcao: 'in', 'created_at>=': new Date(Date.now() - 23.5 * 3600000).toISOString() }, 'created_at desc', 1).catch(() => []);
+  return !!(L && L.length);
+}
 const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || 'tudo bem';
 
 async function responsaveis(clienteId) {
@@ -88,13 +135,25 @@ export async function destinatarioCobranca(clienteId) {
 async function conversaDe(tel) {
   return (await um('wa_conversas', { telefone: tel })) || (await ins('wa_conversas', { telefone: tel }, true)) || (await um('wa_conversas', { telefone: tel }));
 }
-async function mandarTemplate(cli, nomeTpl, vars) {
+// ctx = { p, hoje, pagoEm, frase } para montar a versão _v2 (se aprovada)
+async function mandarTemplate(cli, nomeTpl, vars, ctx = null) {
   const d = await destinatarioCobranca(cli.id), rs = d ? [d] : [];
   const out = [];
   for (const c of rs) {
     const conv = await conversaDe(c.telefone);
-    const v = vars.slice(); v[0] = primeiroNome(c.nome || cli.nome_contato || cli.nome);
-    out.push(await template(c.telefone, nomeTpl, v, { origem: 'regua', conversa_id: conv && conv.id }));
+    const nome = primeiroNome(c.nome || cli.nome_contato || cli.nome);
+    const esc = ctx ? await escolherModelo(nomeTpl, { ...ctx, nome, cli }) : { nome: nomeTpl, v2: false };
+    const v = esc.v2 ? esc.vars : vars.slice(); v[0] = nome;
+    const op = { origem: 'regua', conversa_id: conv && conv.id };
+    if (esc.botaoUrl) op.botaoUrl = esc.botaoUrl;
+    if (esc.respostaRapida) op.respostaRapida = esc.respostaRapida;
+    const r = await template(c.telefone, esc.nome, v, op);
+    out.push(r);
+    // dados de pagamento em mensagens separadas: só se a janela de 24 h estiver aberta (senão, o cliente toca em "Pix e boleto")
+    if (r && r.ok && esc.pagamento && ctx && ctx.p && (await janelaAberta(c.telefone))) {
+      await esperarEntrega(r);
+      await enviarDadosPagamento(c.telefone, ctx.p, op);
+    }
   }
   return { n: rs.length, resultados: out };
 }
@@ -147,7 +206,7 @@ export async function rodarRegua({ agora = Date.now(), simularSomente = false } 
       }
       const [tpl, vars] = varsDe(e.etapa, { nome: '', p, cli, tipo });
       if (!tpl) { await upd('wa_regua_envios', { id: reserva.id }, { detalhe: 'sem_texto_' + tipo }); continue; }
-      const env = await mandarTemplate(cli, tpl, vars);
+      const env = await mandarTemplate(cli, tpl, vars, { p, hoje });
       if (!env.n) {
         await upd('wa_regua_envios', { id: reserva.id }, { detalhe: 'sem_responsavel_verificado' });
         if (['D+5', 'D+6_pausa'].includes(e.etapa)) await avisarEquipe(`etapa ${e.etapa} da cobrança sem WhatsApp de responsável verificado (só o e-mail do Asaas foi)`, cli.nome);
@@ -172,7 +231,7 @@ export async function eventoAsaas(ev) {
     const tipo = tipoCobranca(p, (await tiposMarcados([p.id]))[p.id]);
     if (tipo === 'projeto') {   // site: texto próprio, não mexe no status do cliente (projeto nunca pausa)
       const envios = await get('wa_regua_envios', { asaas_payment_id: p.id }, null, 20);
-      if ((envios || []).some((x) => ['D+2', 'D+5', 'D+10_humano'].includes(x.etapa))) await mandarTemplate(cli, 'site_pagamento_confirmado', ['', brl(p.value)]);
+      if ((envios || []).some((x) => ['D+2', 'D+5', 'D+10_humano'].includes(x.etapa))) await mandarTemplate(cli, 'site_pagamento_confirmado', ['', brl(p.value)], { p: { id: p.id, valor: p.value, vencimento: p.dueDate }, hoje: hojeBR(), pagoEm: p.paymentDate || p.clientPaymentDate || hojeBR() });
       return { ok: true, pago: true, tipo };
     }
     let voltou = false;
@@ -188,7 +247,8 @@ export async function eventoAsaas(ev) {
     const envios = await get('wa_regua_envios', { asaas_payment_id: p.id }, null, 20);
     const teveCobranca = (envios || []).some((x) => ['D+2', 'D+5', 'D+6_pausa', 'D+10_humano'].includes(x.etapa));
     if (voltou || teveCobranca) {
-      await mandarTemplate(cli, 'pagamento_confirmado', ['', brl(p.value), voltou ? 'os serviços já voltaram com tudo.' : 'tudo em dia por aqui.']);
+      const frase = voltou ? 'os serviços já voltaram com tudo.' : 'tudo em dia por aqui.';
+      await mandarTemplate(cli, 'pagamento_confirmado', ['', brl(p.value), frase], { p: { id: p.id, valor: p.value, vencimento: p.dueDate }, hoje: hojeBR(), pagoEm: p.paymentDate || p.clientPaymentDate || hojeBR(), frase });
     }
     return { ok: true, pago: true, reativado: voltou };
   }
@@ -200,7 +260,13 @@ export function textoDoModelo(nome, vars) {
   const t = (TEMPLATES.find((x) => x.name === nome) || {}).texto || '';
   return t.replace(/\{\{(\d+)\}\}/g, (m, i) => (vars[Number(i) - 1] == null ? m : String(vars[Number(i) - 1])));
 }
-export async function simularReguaCliente(cli, { lista = null } = {}) {
+// texto da versão _v2 (o que vai sair quando a Meta aprovar) + mensagens de pagamento que vão logo depois
+function simV2(nomeV1, ctx) {
+  const t = TEMPLATES.find((x) => x.v2de === nomeV1); if (!t) return null;
+  const vars = varsV2(nomeV1, ctx); if (!vars) return null;
+  return { modelo: t.name, texto: textoDoModelo(t.name, vars), botoes: t.pagamento ? ['Ver fatura', 'Pix e boleto'] : [], pagamento: t.pagamento ? mensagensPagamento({ pix: ctx.pix || '(código pix copia e cola da cobrança)', linha: ctx.linha || '(linha digitável do boleto)', link: ctx.p.link }) : [] };
+}
+export async function simularReguaCliente(cli, { lista = null, hoje = hojeBR(), dados = {} } = {}) {
   let ab = lista;
   if (!ab) {
     if (!asaasConfigurado()) return { ok: false, erro: 'falta ASAAS_API_KEY' };
@@ -218,10 +284,14 @@ export async function simularReguaCliente(cli, { lista = null } = {}) {
       if (e.etapa === 'D+60_alerta') return { etapa: e.etapa, texto: '(sem mensagem: alerta para a equipe)' };
       const [tpl, vars] = varsDe(e.etapa, { nome, p, cli, tipo });
       const extra = e.etapa === 'D+6_pausa' ? (cli.pausa_automatica ? ' + o cliente fica PAUSADO' : ' (pausa automática desligada: só alerta, nada é enviado)') : '';
-      return { etapa: e.etapa, modelo: tpl, texto: tpl ? textoDoModelo(tpl, vars) + extra : '' };
+      // dia da etapa (para o "em X dias / X dias de atraso" da _v2)
+      const diaEtapa = soma(String(p.vencimento).slice(0, 10), e.de);
+      const novo = tpl ? simV2(tpl, { nome, p, cli, hoje: diaEtapa, ...(dados[p.id] || {}) }) : null;
+      return { etapa: e.etapa, modelo: tpl, texto: tpl ? textoDoModelo(tpl, vars) + extra : '', novo };
     });
     const pago = tipo === 'projeto' ? textoDoModelo('site_pagamento_confirmado', [nome, brl(p.valor)]) : textoDoModelo('pagamento_confirmado', [nome, brl(p.valor), 'tudo em dia por aqui.']);
-    return { id: p.id, descricao: p.descricao || '', valor: brl(p.valor), vencimento: dataBR(p.vencimento), tipo, tipo_origem: marcados[p.id] ? 'marcado no admin' : 'pela descrição', etapas, pago };
+    const pagoNovo = simV2(tipo === 'projeto' ? 'site_pagamento_confirmado' : 'pagamento_confirmado', { nome, p, cli, hoje, frase: 'tudo em dia por aqui.' });
+    return { id: p.id, descricao: p.descricao || '', valor: brl(p.valor), vencimento: dataBR(p.vencimento), tipo, tipo_origem: marcados[p.id] ? 'marcado no admin' : 'pela descrição', etapas, pago, pago_novo: pagoNovo };
   });
   return { ok: true, cliente: cli.nome, destinatario: d ? { nome: d.nome, final: String(d.telefone).slice(-4), marcado: !!d.recebe_cobranca } : null, cobrancas };
 }

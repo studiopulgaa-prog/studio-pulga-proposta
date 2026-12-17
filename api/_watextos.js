@@ -36,25 +36,25 @@ export const MENU_PADRAO = {
   sabado_gravacao: 'dá sim! gravação no sábado é possível, com valor adicional, a combinar com a equipe e conforme a disponibilidade 💫',
   v1_roteiro: 'na gravação você tem auxílio, direcionamento, direção criativa e comandos de apoio do videomaker; o conteúdo dos vídeos é alinhado com você 💫',
   analise_semanal: 'a análise semanal não faz parte dos planos 💫',
-  fin_menu: 'financeiro 💌 o que você precisa?',
-  assinatura_pendente: '{nome}, o {doc} do studio pulga está esperando a sua assinatura 💌 o link está no seu e-mail, enviado pela clicksign. acabei de pedir pra reenviarem.',
+  fin_menu: '*Financeiro* 💰\n\nO que você precisa? Escolhe uma opção 👇',
+  assinatura_pendente: '📝 *Assinatura pendente*\n\n{nome}, o {doc} do Studio Pulga está esperando a sua assinatura 💌\n\n🔗 *Link para assinar:*\nno seu e-mail, enviado pela Clicksign. Acabei de pedir pra reenviarem.',
   handoff_curto: 'vou chamar a equipe 🫂',
-  grav_menu: 'gravação 🎬 o que você precisa?',
+  grav_menu: '*Gravação* 🎥\n\nO que você precisa? Escolhe uma opção 👇',
   grav_agendar: 'bora agendar! 🎬 me manda 2 ou 3 opções de dia e horário (de segunda a sexta) e o endereço da gravação, que eu passo pra equipe confirmar 💫',
   grav_remarcar_pedido: 'se ainda quiser remarcar, me manda 2 ou 3 opções novas de dia e horário que eu passo pra equipe 💫',
   grav_manual: 'aqui tá o seu manual de gravação completinho 💌 {link}',
   grav_sem_manual: 'o seu manual de gravação ainda não está cadastrado aqui. vou pedir pra equipe te mandar 💌',
   grav_camera: 'e pra deixar o celular na qualidade máxima, qual é o seu?',
-  como_menu: 'como a gente trabalha 💫 escolhe o assunto:',
+  como_menu: '*Como a gente trabalha* 💡\n\nEscolhe o assunto 👇',
   como_pagina: 'aqui tá tudo sobre como a gente trabalha, numa página só 💫 {link}',
-  plano_menu: 'plano e conteúdo 💫 o que você quer saber?',
-  plano_inclui: 'no seu {plano} estão inclusos:\n{itens}',
-  plano_nao_inclui: '\n\nnão inclusos: {itens}',
+  plano_menu: '*Plano e conteúdo* 📋\n\nO que você quer saber? 👇',
+  plano_inclui: '*{plano_titulo}* 📸\n\n✅ *Incluso:*\n{itens}',
+  plano_nao_inclui: '\n\n⚠️ *Não incluso:*\n{itens}',
   plano_a_confirmar: 'o seu plano ainda está sendo confirmado pela equipe. assim que confirmar, eu consigo te dizer tudinho que está incluso 💌',
   plano_duvida: 'me conta sua dúvida sobre o plano ou o conteúdo 💫',
-  mat_menu: 'enviar material 📎 escolhe:',
-  mat_dados: 'junto com o material, me conta os 4 dados:\n1. onde (obra e cidade)\n2. o que foi feito\n3. quem (arquiteto e @)\n4. se pode marcar',
-  rec_menu: 'recesso, feriados e atendimento 💫 escolhe:',
+  mat_menu: '*Enviar material* 📎\n\nEscolhe uma opção 👇',
+  mat_dados: '*Os 4 dados* 📝\n\nJunto com o material, me conta:\n1. Onde (obra e cidade)\n2. O que foi feito\n3. Quem (arquiteto e @)\n4. Se pode marcar',
+  rec_menu: '*Recesso, feriados e atendimento* 📅\n\nEscolhe uma opção 👇',
   email_pedir: 'pra eu deixar seu cadastro completo, qual seu e-mail? (é só pra avisos, não muda nada do contrato)',
   email_ok: 'anotado ✅ obrigada!',
   email_invalido: 'hmm, esse e-mail parece incompleto 🤔 confere e me manda de novo? se preferir, é só seguir a conversa',
@@ -88,57 +88,57 @@ export const MENU_PADRAO = {
 };
 
 export const MENU_CLIENTE = [
-  { id: 'm_plano', titulo: 'Plano e conteúdo', descricao: 'dúvidas sobre o seu plano e as entregas' },
-  { id: 'm_fin', titulo: 'Financeiro', descricao: 'boleto, pix, nota fiscal, vencimento' },
-  { id: 'm_grav', titulo: 'Gravação', descricao: 'agendar, remarcar, dicas, manual e câmera' },
-  { id: 'm_mat', titulo: 'Enviar material', descricao: 'como mandar como documento + os 4 dados' },
-  { id: 'm_rec', titulo: 'Recesso e feriados', descricao: 'quando tem atendimento e prazos' },
-  { id: 'm_como', titulo: 'Como trabalhamos', descricao: 'diária, prazos, revisões e aprovação' },
-  { id: 'm_equipe', titulo: 'Falar com a equipe', descricao: 'chamo alguém do studio pra você' },
+  { id: 'm_plano', titulo: '📋 Plano e conteúdo', descricao: 'dúvidas sobre o seu plano e as entregas' },
+  { id: 'm_fin', titulo: '💰 Financeiro', descricao: 'boleto, pix, nota fiscal, vencimento' },
+  { id: 'm_grav', titulo: '🎥 Gravação', descricao: 'agendar, remarcar, dicas, manual e câmera' },
+  { id: 'm_mat', titulo: '📎 Enviar material', descricao: 'como mandar como documento + os 4 dados' },
+  { id: 'm_rec', titulo: '📅 Recesso e feriados', descricao: 'quando tem atendimento e prazos' },
+  { id: 'm_como', titulo: '💡 Como trabalhamos', descricao: 'diária, prazos, revisões e aprovação' },
+  { id: 'm_equipe', titulo: '🫂 Falar com a equipe', descricao: 'chamo alguém do studio pra você' },
 ];
 // submenus do menu principal: cada opção entrega exatamente o que a descrição promete (1 item por assunto)
 export const MENU_GRAVACAO = [
-  { id: 'g_agendar', titulo: 'Agendar gravação', descricao: 'pedir uma data para a diária' },
-  { id: 'g_remarcar', titulo: 'Remarcar gravação', descricao: 'regras e novo pedido de data' },
-  { id: 'g_dicas', titulo: 'Dicas', descricao: 'câmera, lente, luz, áudio e estabilidade' },
-  { id: 'g_manual', titulo: 'Manual e câmera', descricao: 'manual de gravação + configurar o celular' },
+  { id: 'g_agendar', titulo: '📅 Agendar gravação', descricao: 'pedir uma data para a diária' },
+  { id: 'g_remarcar', titulo: '🔁 Remarcar gravação', descricao: 'regras e novo pedido de data' },
+  { id: 'g_dicas', titulo: '💡 Dicas', descricao: 'câmera, lente, luz, áudio e estabilidade' },
+  { id: 'g_manual', titulo: '📘 Manual e câmera', descricao: 'manual de gravação + configurar o celular' },
 ];
 export const MENU_COMO = [
-  { id: 'c_diaria', titulo: 'Diária', descricao: 'duração, tolerância e hora extra' },
-  { id: 'c_prazos', titulo: 'Prazos', descricao: 'quando fica pronto' },
-  { id: 'c_revisoes', titulo: 'Revisões', descricao: 'quantas e como pedir' },
-  { id: 'c_aprovacao', titulo: 'Aprovação', descricao: 'como aprovar feed e stories' },
-  { id: 'c_pagina', titulo: 'Página completa', descricao: 'todas as regras num link' },
+  { id: 'c_diaria', titulo: '🎥 Diária', descricao: 'duração, tolerância e hora extra' },
+  { id: 'c_prazos', titulo: '⏱️ Prazos', descricao: 'quando fica pronto' },
+  { id: 'c_revisoes', titulo: '✏️ Revisões', descricao: 'quantas e como pedir' },
+  { id: 'c_aprovacao', titulo: '✅ Aprovação', descricao: 'como aprovar feed e stories' },
+  { id: 'c_pagina', titulo: '🔗 Página completa', descricao: 'todas as regras num link' },
 ];
 export const MENU_PLANO = [
-  { id: 'p_inclui', titulo: 'O que meu plano inclui' },
-  { id: 'p_entregas', titulo: 'Minhas entregas' },
-  { id: 'p_duvida', titulo: 'Outra dúvida' },
+  { id: 'p_inclui', titulo: '📋 O que inclui' },
+  { id: 'p_entregas', titulo: '📦 Minhas entregas' },
+  { id: 'p_duvida', titulo: '💬 Outra dúvida' },
 ];
 export const MENU_MATERIAL = [
-  { id: 'e_como', titulo: 'Como mandar' },
-  { id: 'e_dados', titulo: 'Os 4 dados' },
+  { id: 'e_como', titulo: '📎 Como mandar' },
+  { id: 'e_dados', titulo: '📝 Os 4 dados' },
 ];
 export const MENU_RECESSO = [
-  { id: 'r_recesso', titulo: 'Recesso de fim de ano' },
-  { id: 'r_feriados', titulo: 'Feriados e prazos' },
-  { id: 'r_horario', titulo: 'Horário de atendimento' },
+  { id: 'r_recesso', titulo: '🎄 Recesso' },
+  { id: 'r_feriados', titulo: '📅 Feriados e prazos' },
+  { id: 'r_horario', titulo: '🕘 Horário' },
 ];
 export const MENU_CAMERA = [
-  { id: 'd_iphone', titulo: 'iPhone' },
-  { id: 'k_android', titulo: 'Android' },
+  { id: 'd_iphone', titulo: '📱 iPhone' },
+  { id: 'k_android', titulo: '🤖 Android' },
 ];
 // submenu do Financeiro (só o responsável do contrato)
 export const MENU_FINANCEIRO = [
-  { id: 'f_2via', titulo: '2ª via do boleto', descricao: 'boletos em aberto, com o link' },
-  { id: 'f_pix', titulo: 'Pix copia e cola', descricao: 'o pix da cobrança em aberto' },
-  { id: 'f_nf', titulo: 'Nota fiscal', descricao: 'a nota do último pagamento' },
-  { id: 'f_venc', titulo: 'Mudar o vencimento', descricao: 'dias 10 ou 20, com a equipe' },
+  { id: 'f_2via', titulo: '🧾 2ª via do boleto', descricao: 'boletos em aberto, com o link' },
+  { id: 'f_pix', titulo: '🔑 Pix copia e cola', descricao: 'o pix da cobrança em aberto' },
+  { id: 'f_nf', titulo: '📄 Nota fiscal', descricao: 'a nota do último pagamento' },
+  { id: 'f_venc', titulo: '📅 Mudar o vencimento', descricao: 'dias 10 ou 20, com a equipe' },
 ];
 export const MENU_VISITANTE = [
-  { id: 'v_planos', titulo: 'Conhecer os planos', descricao: 'site do studio e comercial' },
-  { id: 'v_cliente', titulo: 'Já sou cliente', descricao: 'confirmar meu número' },
-  { id: 'v_equipe', titulo: 'Falar com a equipe' },
+  { id: 'v_planos', titulo: '✨ Conhecer os planos', descricao: 'site do studio e comercial' },
+  { id: 'v_cliente', titulo: '✅ Já sou cliente', descricao: 'confirmar meu número' },
+  { id: 'v_equipe', titulo: '🫂 Falar com a equipe' },
 ];
 
 // Templates (categoria UTILITY, pt_BR). Regras da Meta: variável não pode abrir nem fechar o texto; exemplos obrigatórios.
@@ -155,26 +155,42 @@ export const TEMPLATES = [
   { name: 'site_pagamento_confirmado', texto: 'tudo certinho, {{1}}! recebemos o pagamento do site ({{2}}). o desenvolvimento do site segue normalmente 💫', ex: ['Ana', 'R$ 1.500,00'] },
   // assinatura pendente na Clicksign (o link vai no e-mail da Clicksign; a API não devolve o link)
   { name: 'lembrete_assinatura', texto: 'oi, {{1}}! o {{2}} do studio pulga está esperando a sua assinatura. o link está no seu e-mail, enviado pela clicksign (acabei de pedir pra reenviarem). qualquer dúvida, me chama por aqui 💌', ex: ['Ana', 'contrato'] },
+  // ---- versões _v2 (formatação nova, em blocos). Só passam a ser usadas depois que a Meta APROVAR cada uma;
+  // até lá a régua continua com a versão atual. Botões: "Ver fatura" (link do Asaas) + "Pix e boleto" (resposta rápida:
+  // o cliente toca e o bot manda o Pix copia e cola e a linha digitável em mensagens separadas).
+  { name: 'lembrete_vencimento_v2', v2de: 'lembrete_vencimento', pagamento: true, texto: '⏰ *Lembrete de pagamento*\n\nOlá, {{1}}! 😊\nPassando para lembrar da sua mensalidade do Studio Pulga.\n\n📌 *Referência:* {{2}}\n💰 *Valor:* {{3}}\n📅 *Vencimento:* {{4}}\n⚠️ *Status:* pendente\n\nOs dados para pagamento estão logo abaixo 👇', ex: ['Ana', 'mensalidade de dezembro/2026', 'R$ 2.490,00', '10/12 (em 3 dias)'] },
+  { name: 'cobranca_hoje_v2', v2de: 'cobranca_hoje', pagamento: true, texto: '⏰ *Lembrete de pagamento*\n\nOlá, {{1}}! 😊\nHoje é o dia do vencimento da sua mensalidade do Studio Pulga.\n\n📌 *Referência:* {{2}}\n💰 *Valor:* {{3}}\n📅 *Vencimento:* {{4}}\n⚠️ *Status:* pendente\n\nSe já pagou, pode desconsiderar. Os dados para pagamento estão logo abaixo 👇', ex: ['Ana', 'mensalidade de dezembro/2026', 'R$ 2.490,00', '10/12 (hoje)'] },
+  { name: 'pagamento_nao_identificado_v2', v2de: 'pagamento_nao_identificado', pagamento: true, texto: '🔴 *Pagamento em atraso*\n\nOlá, {{1}}! Não identificamos o pagamento da mensalidade.\n\n📌 *Referência:* {{2}}\n💰 *Valor:* {{3}}\n📅 *Venceu em:* {{4}}\n⚠️ *Status:* em aberto\n\nSe já pagou, é só me mandar o comprovante por aqui. Os dados para pagamento estão logo abaixo 👇', ex: ['Ana', 'mensalidade de dezembro/2026', 'R$ 2.490,00', '10/12 (2 dias de atraso)'] },
+  { name: 'aviso_atraso_pausa_v2', v2de: 'aviso_atraso_pausa', pagamento: true, texto: '🔴 *Pagamento em atraso*\n\nOlá, {{1}}! A mensalidade do Studio Pulga segue em aberto.\n\n📌 *Referência:* {{2}}\n💰 *Valor:* {{3}}\n📅 *Venceu em:* {{4}}\n⚠️ *Status:* em aberto\n\n⚠️ *Atenção:* {{5}}, com atraso acima de 5 dias corridos os serviços ficam pausados a partir de amanhã até a regularização, sem compensação pelas entregas do período, com multa de 2% e juros de 1% ao mês.\n\nPara evitar a pausa, os dados para pagamento estão logo abaixo 👇', ex: ['Ana', 'mensalidade de dezembro/2026', 'R$ 2.490,00', '10/12 (5 dias de atraso)', 'Conforme a cláusula 5.4 do contrato'] },
+  { name: 'servicos_pausados_v2', v2de: 'servicos_pausados', pagamento: true, texto: '⏸️ *Serviços pausados*\n\nOlá, {{1}}. Como a mensalidade segue em aberto, os serviços do Studio Pulga estão pausados a partir de hoje, conforme o contrato.\n\n📌 *Referência:* {{2}}\n💰 *Valor:* {{3}}\n📅 *Venceu em:* {{4}}\n⚠️ *Status:* em aberto\n\nAssim que o pagamento cair, a gente retoma tudo. Os dados para pagamento estão logo abaixo 👇', ex: ['Ana', 'mensalidade de dezembro/2026', 'R$ 2.490,00', '10/12 (6 dias de atraso)'] },
+  { name: 'pagamento_confirmado_v2', v2de: 'pagamento_confirmado', texto: '✅ *Pagamento confirmado*\n\nOlá, {{1}}! Recebemos o seu pagamento.\n\n💰 *Valor:* {{2}}\n📅 *Pago em:* {{3}}\n\n{{4}} Obrigada! 💫', ex: ['Ana', 'R$ 2.490,00', '12/12', 'Tudo em dia por aqui.'] },
+  { name: 'site_pagamento_nao_identificado_v2', v2de: 'site_pagamento_nao_identificado', pagamento: true, texto: '🔴 *Pagamento do site em atraso*\n\nOlá, {{1}}! Ainda não identificamos o pagamento da entrada do site.\n\n💰 *Valor:* {{2}}\n📅 *Venceu em:* {{3}}\n⚠️ *Status:* em aberto\n\nSe já pagou, me manda o comprovante por aqui 💌 Os dados para pagamento estão logo abaixo 👇', ex: ['Ana', 'R$ 1.500,00', '10/12 (2 dias de atraso)'] },
+  { name: 'site_aviso_pausa_v2', v2de: 'site_aviso_pausa', pagamento: true, texto: '⚠️ *Desenvolvimento do site pausado*\n\nOlá, {{1}}. O pagamento da entrada do site segue em aberto.\n\n💰 *Valor:* {{2}}\n📅 *Venceu em:* {{3}}\n⚠️ *Status:* em aberto\n\nEnquanto não for regularizado, o *desenvolvimento do site* fica pausado. A gestão das redes sociais continua normalmente.\n\nOs dados para pagamento estão logo abaixo 👇', ex: ['Ana', 'R$ 1.500,00', '10/12 (5 dias de atraso)'] },
+  { name: 'site_pagamento_confirmado_v2', v2de: 'site_pagamento_confirmado', texto: '✅ *Pagamento confirmado*\n\nTudo certinho, {{1}}! Recebemos o pagamento do site.\n\n💰 *Valor:* {{2}}\n📅 *Pago em:* {{3}}\n\nO desenvolvimento do site segue normalmente 💫', ex: ['Ana', 'R$ 1.500,00', '12/12'] },
+  { name: 'lembrete_assinatura_v2', v2de: 'lembrete_assinatura', texto: '📝 *Assinatura pendente*\n\nOlá, {{1}}! O {{2}} do Studio Pulga está esperando a sua assinatura.\n\n🔗 *Link para assinar:*\nno seu e-mail, enviado pela Clicksign (acabei de pedir o reenvio).\n\nQualquer dúvida, me chama por aqui 💌', ex: ['Ana', 'contrato'] },
   { name: 'proposta_studio', texto: 'hellouuu, {{1}}! sua proposta exclusiva do studio pulga tá pronta 💌 é só abrir o link: {{2}} ela fica disponível até {{3}}. qualquer dúvida, me chama por aqui!', ex: ['Ana', 'https://proposta.studiopulga.com.br/p/exemplo', '30/12'] },
   { name: 'retomar_conversa', texto: 'oi, {{1}}! tenho uma atualização pra você sobre {{2}}. me responde aqui quando puder 💌', ex: ['Ana', 'a sua proposta'] },
   { name: 'autorizar_equipe', texto: 'oi, {{1}}! o número final {{2}} ({{3}}) quer entrar no suporte do studio pulga como equipe da {{4}}. responda SIM para autorizar ou NÃO para recusar.', ex: ['Ana', '1234', 'Bia', 'Arquitetura Exemplo'] },
   { name: 'alerta_equipe', texto: 'alerta do atendimento studio pulga: {{1}}. cliente: {{2}}. abra o admin para ver a conversa.', ex: ['cliente pediu para falar com a equipe', 'Exemplo Arquitetura'] },
 ];
 
+export const FATURA_BASE = 'https://www.asaas.com/i/';
 export function templateParaMeta(t) {
-  return {
-    name: t.name, language: 'pt_BR', category: 'UTILITY',
-    components: [{ type: 'BODY', text: t.texto, example: { body_text: [t.ex] } }],
-  };
+  const components = [{ type: 'BODY', text: t.texto, example: { body_text: [t.ex] } }];
+  if (t.pagamento) components.push({ type: 'BUTTONS', buttons: [
+    { type: 'URL', text: 'Ver fatura', url: FATURA_BASE + '{{1}}', example: [FATURA_BASE + 'exemplo123'] },
+    { type: 'QUICK_REPLY', text: 'Pix e boleto' },
+  ] });
+  return { name: t.name, language: 'pt_BR', category: 'UTILITY', components };
 }
 
 export const MANUAL_IA_PADRAO = `Você é a assistente virtual do Studio Pulga, estúdio criativo de Praia Grande/SP que cuida do conteúdo de arquitetos, designers, lojas e construtoras: gestão de Instagram, stories, captação de foto e vídeo, edição, drone e tráfego pago. Você atende clientes pelo WhatsApp de suporte e financeiro.
 
 TOM (inspirado na Ju, do comercial):
 - próxima, animada e leve, mas sempre clara no que importa: data, valor, próximo passo.
-- tudo em minúsculas, frases curtas, 1 a 3 balões curtos por resposta. nunca textão.
+- frases curtas, começando com letra maiúscula, 1 a 3 balões curtos por resposta. nunca textão.
 - alongar no máximo 1 palavra por mensagem, na saudação ou na comemoração: "hellouuu", "perfeitooo", "boraaa".
-- no máximo 1 emoji por balão, desta paleta: 💫 💌 🫂 🥹 🥳 <3.
+- no máximo 1 emoji de carinho por balão, desta paleta: 💫 💌 🫂 🥹 🥳 <3. para sinalizar uma informação, pode usar ✅ ⚠️ 📅 💰 📍 🎥 no começo do tópico.
 - no máximo 1 pitada de inglês por conversa: "perfect", "very well", "kisses".
 - diminutivos carinhosos: "anotadinho", "certinho", "rapidinho".
 - apelidos ("maravilhosa", "diva", "king") só se o cliente for próximo e brincalhão. com cliente formal, só o primeiro nome.
@@ -213,12 +229,12 @@ se perguntarem se é robô: "sou a assistente virtual do studio pulga, a equipe 
 // ---- Dicas de gravação (parte 5): submenu, texto (da base de respostas, com este texto de reserva) e imagem opcional
 // As imagens ficam em /img/suporte/. Se o arquivo não existir, vai só o texto.
 export const DICAS_MENU = [
-  { id: 'd_iphone', titulo: 'Câmera do iPhone', descricao: 'passo a passo com prints', chave: 'camera_iphone', passos: 'iphone' },
-  { id: 'd_rolo', titulo: 'Achar o vídeo no rolo', descricao: 'onde ficam os vídeos gravados', chave: 'rolo_camera', img: 'rolo-camera.png' },
-  { id: 'd_lente', titulo: 'Limpar a lente', descricao: 'imagem nítida, sem mancha', chave: 'limpar_lente', img: 'limpar-lente.png' },
-  { id: 'd_luz', titulo: 'Luz natural', descricao: 'janela, contraluz e horário', chave: 'luz_natural' },
-  { id: 'd_audio', titulo: 'Áudio e microfone', descricao: 'som limpo, sem eco', chave: 'audio_microfone' },
-  { id: 'd_estab', titulo: 'Estabilidade', descricao: 'imagem firme, sem tremer', chave: 'estabilidade' },
+  { id: 'd_iphone', titulo: '📱 Câmera do iPhone', descricao: 'passo a passo com prints', chave: 'camera_iphone', passos: 'iphone' },
+  { id: 'd_rolo', titulo: '🎞️ Vídeo no rolo', descricao: 'onde ficam os vídeos gravados', chave: 'rolo_camera', img: 'rolo-camera.png' },
+  { id: 'd_lente', titulo: '🧽 Limpar a lente', descricao: 'imagem nítida, sem mancha', chave: 'limpar_lente', img: 'limpar-lente.png' },
+  { id: 'd_luz', titulo: '☀️ Luz natural', descricao: 'janela, contraluz e horário', chave: 'luz_natural' },
+  { id: 'd_audio', titulo: '🎙️ Áudio e microfone', descricao: 'som limpo, sem eco', chave: 'audio_microfone' },
+  { id: 'd_estab', titulo: '🤳 Estabilidade', descricao: 'imagem firme, sem tremer', chave: 'estabilidade' },
 ];
 // Passo a passo com prints (configurar a câmera do celular). Imagens em /img/suporte/.
 // Se faltar alguma imagem, o bot manda só o texto da base (camera_iphone / camera_android).

@@ -2,7 +2,8 @@
 // Token e IDs vêm SOMENTE das variáveis do Vercel. Nunca vão para log, resposta ou commit.
 // MODO SIMULAÇÃO (padrão): sem WHATSAPP_ATIVO=true nada sai para clientes; só o TESTE_WHATSAPP recebe de verdade. O resto fica registrado.
 import crypto from 'crypto';
-import { ins, upd, mascTel } from './_wadb.js';
+import { ins, upd, um, mascTel } from './_wadb.js';
+import { formatarWA, partesWA, paramTemplate } from './_waformat.js';
 
 export const GRAPH = 'https://graph.facebook.com/v23.0';
 export const TEMPLATE_LANG = 'pt_BR';
@@ -26,6 +27,7 @@ export const ativo = () => process.env.WHATSAPP_ATIVO === 'true';
 export const configurado = () => !!(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
 const teste = () => normTel(process.env.TESTE_WHATSAPP);
 const ehTeste = (para) => { const t = teste(); return !!t && variantesTel(para).includes(t); };
+export const ehNumeroTeste = ehTeste;   // só o número do TESTE_WHATSAPP (prévias)
 
 export function assinaturaOk(corpoCru, cabecalho) {
   const seg = process.env.WHATSAPP_APP_SECRET;
@@ -59,9 +61,18 @@ async function registrar(reg) {
   try { return await ins('wa_mensagens', reg); }
   catch (e) { if (reg.autor !== undefined) { const { autor, ...r2 } = reg; return ins('wa_mensagens', r2); } throw e; }
 }
+// texto digitado pela equipe (admin/app) sai como foi escrito; o resto passa pelo formatador central
+const EQUIPE = new Set(['equipe_admin', 'equipe_app']);
+function formatarPayload(tipo, payload) {
+  if (tipo === 'text' && payload && payload.body) return { ...payload, body: formatarWA(payload.body).slice(0, 4096) };
+  if (tipo === 'image' && payload && payload.caption) return { ...payload, caption: formatarWA(payload.caption).slice(0, 1024) };
+  if (tipo === 'interactive' && payload && payload.body && payload.body.text) return { ...payload, body: { ...payload.body, text: formatarWA(payload.body.text).slice(0, 1024) } };
+  return payload;
+}
 export async function enviar(para, tipo, payload, { origem = 'sistema', conversa_id = null, forcarSimulacao = false, autor } = {}) {
   const tel = normTel(para);
   if (!tel) return { ok: false, erro: 'telefone inválido' };
+  if (!EQUIPE.has(origem)) payload = formatarPayload(tipo, payload);
   const real = configurado() && !forcarSimulacao && (ativo() || ehTeste(tel));
   const reg = { conversa_id, telefone: tel, direcao: 'out', origem, tipo, conteudo: payload, simulado: !real, status: real ? 'enviando' : 'simulado' };
   if (autor === 'isaque' || autor === 'ju') reg.autor = autor;
@@ -78,7 +89,28 @@ export async function enviar(para, tipo, payload, { origem = 'sistema', conversa
 
 // ---- formatos
 const corta = (s, n) => String(s == null ? '' : s).slice(0, n);
-export const texto = (para, corpo, op) => enviar(para, 'text', { body: corta(corpo, 4000), preview_url: true }, op);
+// espera a mensagem anterior ser entregue (status do webhook) antes da próxima; mínimo 1,2 s. Em simulação não espera.
+export async function esperarEntrega(r, { min = 1200, max = 6000 } = {}) {
+  if (!r || !r.id) return;
+  const t0 = Date.now();
+  while (Date.now() - t0 < max) {
+    await new Promise((ok) => setTimeout(ok, 400));
+    const m = await um('wa_mensagens', { wa_message_id: r.id }).catch(() => null);
+    if (m && ['delivered', 'read', 'failed'].includes(m.status) && Date.now() - t0 >= min) return;
+  }
+}
+// texto: passa pelo formatador; acima de ~900 caracteres sai em 2 ou 3 mensagens, quebradas por blocos
+export async function texto(para, corpo, op = {}) {
+  if (op && EQUIPE.has(op.origem)) return enviar(para, 'text', { body: corta(corpo, 4000), preview_url: true }, op);
+  const partes = partesWA(corta(corpo, 4000));
+  let r = null;
+  for (let i = 0; i < partes.length; i++) {
+    if (i) await esperarEntrega(r);
+    r = await enviar(para, 'text', { body: partes[i], preview_url: true }, op);
+    if (!r || !r.ok) return r;
+  }
+  return r;
+}
 
 // imagem por link público (https), com legenda
 export const imagem = (para, link, legenda, op) => enviar(para, 'image', { link, caption: legenda ? corta(legenda, 1024) : undefined }, op);
@@ -100,10 +132,12 @@ export const botoes = (para, { corpo, itens }, op) => enviar(para, 'interactive'
 }, op);
 
 // template aprovado. vars = ['texto 1', 'texto 2', ...] (corpo, na ordem {{1}}, {{2}}...). botaoUrl = sufixo da URL dinâmica (opcional)
-export const template = (para, nome, vars = [], { botaoUrl, ...op } = {}) => {
+// respostaRapida = payload do botão de resposta rápida (índice 1, depois do botão de link)
+export const template = (para, nome, vars = [], { botaoUrl, respostaRapida, ...op } = {}) => {
   const components = [];
-  if (vars.length) components.push({ type: 'body', parameters: vars.map((v) => ({ type: 'text', text: corta(String(v == null ? '' : v).replace(/[\n\t]+/g, ' ').replace(/ {4,}/g, '   '), 900) })) });
-  if (botaoUrl) components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: corta(botaoUrl, 500) }] });
+  if (vars.length) components.push({ type: 'body', parameters: vars.map((v) => ({ type: 'text', text: corta(paramTemplate(v), 900) })) });
+  if (botaoUrl) components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: corta(paramTemplate(botaoUrl), 500) }] });
+  if (respostaRapida) components.push({ type: 'button', sub_type: 'quick_reply', index: botaoUrl ? '1' : '0', parameters: [{ type: 'payload', payload: corta(respostaRapida, 256) }] });
   return enviar(para, 'template', { name: nome, language: { code: TEMPLATE_LANG }, components }, op);
 };
 

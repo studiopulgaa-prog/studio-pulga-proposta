@@ -737,8 +737,15 @@ window.spDoc = window.spDoc || (function () {
         if (!y.cobrancas.length) cx.appendChild(E('p', 'card-sub', 'Nada em aberto no Asaas agora.'));
         y.cobrancas.forEach(function (cb) {
           cx.appendChild(E('h3', null, cb.valor + ' · vence ' + cb.vencimento + ' · ' + (cb.tipo === 'projeto' ? 'Projeto (site)' : 'Mensalidade') + ' (' + cb.tipo_origem + ')'));
-          var ul = E('ul', 'os-sim-l'); cb.etapas.forEach(function (et) { var li2 = E('li'); li2.appendChild(E('b', null, et.etapa + ': ')); li2.appendChild(document.createTextNode(et.texto)); ul.appendChild(li2); });
-          var lp = E('li'); lp.appendChild(E('b', null, 'pago: ')); lp.appendChild(document.createTextNode(cb.pago + ' (só se já houve cobrança de atraso)')); ul.appendChild(lp);
+          var novo = function (li2, n) {
+            if (!n) return;
+            var d = E('div', 'os-sim-v2'); d.appendChild(E('b', null, 'Texto novo (' + n.modelo + ', quando a Meta aprovar):'));
+            d.appendChild(E('pre', 'os-sim-pre', n.texto + (n.botoes && n.botoes.length ? '\n[botões: ' + n.botoes.join(' · ') + ']' : '')));
+            (n.pagamento || []).forEach(function (m) { d.appendChild(E('pre', 'os-sim-pre', m)); });
+            li2.appendChild(d);
+          };
+          var ul = E('ul', 'os-sim-l'); cb.etapas.forEach(function (et) { var li2 = E('li'); li2.appendChild(E('b', null, et.etapa + ': ')); li2.appendChild(document.createTextNode(et.texto)); novo(li2, et.novo); ul.appendChild(li2); });
+          var lp = E('li'); lp.appendChild(E('b', null, 'pago: ')); lp.appendChild(document.createTextNode(cb.pago + ' (só se já houve cobrança de atraso)')); novo(lp, cb.pago_novo); ul.appendChild(lp);
           cx.appendChild(ul);
         });
         hModal('Simulação da régua · ' + y.cliente, 'Nada é enviado. Textos que sairiam em cada etapa:', function (corpo) { corpo.appendChild(cx); }, [{t: 'Fechar', f: hFechar}]);

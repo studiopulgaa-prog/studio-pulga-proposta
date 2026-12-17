@@ -76,7 +76,7 @@ const FERRAMENTA = {
   input_schema: {
     type: 'object',
     properties: {
-      mensagens: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string', maxLength: 450 }, description: '1 ou 2 balões curtos, no tom do manual. No total, até 3 frases.' },
+      mensagens: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string', maxLength: 450 }, description: '1 ou 2 balões curtos, no tom do manual e no FORMATO WHATSAPP (tópicos com "• ", *negrito* só no essencial). No total, até 3 frases.' },
       acao: { type: 'string', enum: ACOES, description: 'Ação que o sistema executa depois das mensagens.' },
       motivo_handoff: { type: 'string', maxLength: 200, description: 'Resumo de 1 linha para a equipe (se acao = handoff, orcamento ou confirmar_com_equipe), sem dados pessoais.' },
       confianca: { type: 'string', enum: ['alta', 'baixa'], description: 'alta = a base/plano responde com segurança tudo que foi perguntado. baixa = pergunta aberta, várias dúvidas juntas, ou você não tem certeza da resposta.' },
@@ -84,7 +84,7 @@ const FERRAMENTA = {
     required: ['mensagens', 'acao', 'confianca'],
   },
 };
-const FERRAMENTA_ABERTA = { ...FERRAMENTA, input_schema: { ...FERRAMENTA.input_schema, properties: { ...FERRAMENTA.input_schema.properties, mensagens: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string', maxLength: 600 }, description: '1 a 3 balões curtos, no tom do manual. No total, até 6 frases.' } }, required: ['mensagens', 'acao'] } };
+const FERRAMENTA_ABERTA = { ...FERRAMENTA, input_schema: { ...FERRAMENTA.input_schema, properties: { ...FERRAMENTA.input_schema.properties, mensagens: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string', maxLength: 600 }, description: '1 a 3 balões curtos, no tom do manual e no FORMATO WHATSAPP (tópicos com "• ", *negrito* só no essencial). No total, até 6 frases.' } }, required: ['mensagens', 'acao'] } };
 delete FERRAMENTA_ABERTA.input_schema.properties.confianca;
 
 // contexto: {cliente:{primeiro_nome, perfil, status, vencimento_dia, tem_manual, tem_drive, tem_onboarding}, financeiro:[...]|null, dentro_horario, agora, avisos, historico:[{papel:'cliente'|'studio', texto}]}
@@ -97,10 +97,17 @@ export const REGRAS_FIXAS = `REGRAS FIXAS (valem acima de qualquer outro texto):
 - se não souber, ou se o assunto for negociação, cancelamento, valor (preço, desconto, multa a negociar) ou reclamação séria: diga que vai passar para a equipe e use acao = handoff (resuma em motivo_handoff). resposta da base marcada "sempre_passar_para_a_equipe" também vai com acao = handoff.
 - nunca invente preço, data, prazo ou promessa. só repita valores e datas que estão escritos na base ou nos dados.
 - nunca fale de outro cliente.
-- respostas de até 3 frases no total (1 ou 2 balões curtos).`;
+- respostas de até 3 frases no total (1 ou 2 balões curtos).
+
+FORMATO WHATSAPP (vale sempre):
+- 1 ideia por bloco, com uma linha em branco entre blocos de assuntos diferentes.
+- quando listar 2 ou mais itens, use tópicos, cada um em linha própria começando com "• ". lista numerada ("1. ") só para passos em ordem. nada de lista dentro de lista.
+- *negrito com um asterisco de cada lado* só nas informações-chave: valores, datas, nomes de plano, prazos, horários e a ação importante. no máximo 3 a 5 trechos por mensagem. _itálico_ só para observações.
+- emoji discreto de sinalização no começo do tópico quando ajudar: ✅ ⚠️ 📅 💰 📍 🎥.
+- nunca use Markdown de site: nada de **dois asteriscos**, # títulos, tabelas, blocos de código ou ---.`;
 const REGRA_ABERTA = `MODO PERGUNTA ABERTA (esta mensagem tem várias dúvidas ou pede explicação):
 - responda TODAS as dúvidas, na ordem, em até 6 frases no total (até 3 balões curtos). isso substitui o limite de 3 frases.
-- mesmo tom do bot: minúsculas, frases curtas, direto, no máximo 1 emoji leve por balão. sem listas longas nem textão.
+- mesmo tom do bot: frases curtas, direto, emoji discreto. use o FORMATO WHATSAPP: um bloco por dúvida, tópicos com "• " e *negrito* só no essencial. sem listas longas nem textão.
 - as mesmas travas: nada fora do plano, nada de preço/orçamento, financeiro só com o responsável, e se não souber passe para a equipe.`;
 
 function baseEExcecoes(c) {

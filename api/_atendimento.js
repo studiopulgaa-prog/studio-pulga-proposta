@@ -4,13 +4,15 @@ import crypto from 'crypto';
 import { AsyncLocalStorage } from 'async_hooks';
 import { get, um, ins, upd, contar, agoraIso, primeiraVez, config, alerta, mascTel, mascEmail } from './_wadb.js';
 import { rpc } from './_email.js';
-import { texto, lista, botoes, template, imagem, marcarLida, normTel, variantesTel } from './_wa.js';
+import { texto, lista, botoes, template, imagem, marcarLida, normTel, variantesTel, ehNumeroTeste } from './_wa.js';
+import { previa } from './_previa.js';
 import { csNotificarSignatario, tokenConfigurado as tokenCs } from './_clicksign.js';
 import { diasUteisDesde } from './_assinaturas.js';
 import { enviarEmail, emailValido, esc } from './_resend.js';
 import { responderIA, iaLigada, iaConfig, limparSaida, pedeHumano } from './_waia.js';
 import { kbAtiva, kbPorChave, kbParaIA, excecoesDe, buscarKb } from './_kb.js';
-import { abertosDoCliente, pixCopiaCola, notaFiscal, ultimosPagos, brl, dataBR, asaasConfigurado } from './_asaas.js';
+import { abertosDoCliente, pixCopiaCola, notaFiscal, ultimosPagos, pagamento as pagamentoAsaas, brl, dataBR, asaasConfigurado } from './_asaas.js';
+import { enviarDadosPagamento, resumoCobranca } from './_pagdados.js';
 import { pushMensagem, notificar, previaSegura } from './_push.js';
 import { planoDoCliente, NOMES as NOMES_PLANO } from './_planos.js';
 import * as DR from './_drive.js';
@@ -251,11 +253,12 @@ async function financeiro(conv, cli, contato) {
     await diz(conv, 'tudo em dia por aqui! 💫 nenhuma cobrança em aberto.' + (pagos[0] ? `\n\núltimo pagamento: ${brl(pagos[0].valor)} (vencimento ${dataBR(pagos[0].vencimento)}).` : '') + (nf ? `\nnota fiscal: ${nf}` : ''), 'menu');
     return diz(conv, 'precisa de mais alguma coisa? é só escrever ou mandar "menu" 💌');
   }
-  const linhas = r.lista.slice(0, 3).map((p) => `• ${brl(p.valor)} · vence ${dataBR(p.vencimento)}${p.status === 'OVERDUE' ? ' (em atraso)' : ''}\n${p.link}`);
-  await diz(conv, 'olha o que tem em aberto por aqui 💌\n\n' + linhas.join('\n\n'), 'menu');
-  const pix = await pixCopiaCola(r.lista[0].id);
-  if (pix) { await diz(conv, 'se preferir, o pix copia e cola da primeira é este:'); await diz(conv, pix); }
-  return diz(conv, 'se já pagou, me manda o comprovante por aqui. desconto, parcelamento ou mudar o vencimento é com a equipe, é só pedir 🫂');
+  const hojeYmd = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const L = r.lista.slice(0, 3);
+  for (const p of L) await diz(conv, resumoCobranca(p, hojeYmd), 'menu');
+  if (L.length > 1) await diz(conv, `Os dados para pagamento abaixo são da cobrança de *${brl(L[0].valor)}* (vencimento *${dataBR(L[0].vencimento)}*) 👇`, 'menu');
+  await enviarDadosPagamento(conv.telefone, L[0], op(conv, 'menu'));
+  return diz(conv, 'Se já pagou, me manda o comprovante por aqui.\n\n_Desconto, parcelamento ou mudar o vencimento é com a equipe, é só pedir_ 🫂');
 }
 // submenu do Financeiro: 2ª via, Pix, vencimento
 async function menuFinanceiro(conv) {
@@ -268,8 +271,19 @@ async function pixFinanceiro(conv, cli, contato) {
   if (!r.ok || !r.lista.length) return financeiro(conv, cli, contato);
   const pix = await pixCopiaCola(r.lista[0].id);
   if (!pix) return financeiro(conv, cli, contato);
-  await diz(conv, `o pix copia e cola de ${brl(r.lista[0].valor)} (vence ${dataBR(r.lista[0].vencimento)}) é este:`, 'menu');
+  await diz(conv, `🔑 *Pix copia e cola*\n\n💰 *Valor:* ${brl(r.lista[0].valor)}\n📅 *Vencimento:* ${dataBR(r.lista[0].vencimento)}\n\nO código vem na próxima mensagem, sozinho, pra você tocar e copiar 👇`, 'menu');
   return diz(conv, pix);
+}
+// "Pix e boleto" tocado num modelo de cobrança: confere que a cobrança é deste cliente e manda os dados separados
+async function dadosDaCobranca(conv, cli, contato, id) {
+  if (!contato || contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
+  if (!asaasConfigurado() || !cli.asaas_customer_id || !/^[A-Za-z0-9_-]{3,60}$/.test(id)) return financeiro(conv, cli, contato);
+  const r = await pagamentoAsaas(id);
+  if (!r.ok || !r.p || r.p.cliente !== cli.asaas_customer_id) return financeiro(conv, cli, contato);
+  if (!['PENDING', 'OVERDUE'].includes(r.p.status)) return diz(conv, '✅ *Tudo certo!*\n\nEssa cobrança já consta como paga por aqui 💫');
+  const env = await enviarDadosPagamento(conv.telefone, r.p, op(conv, 'menu'));
+  if (!env.n) return financeiro(conv, cli, contato);
+  return diz(conv, 'Se já pagou, me manda o comprovante por aqui 💌');
 }
 async function notaFiscalMenu(conv, cli, contato) {
   if (!contato || contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
@@ -300,13 +314,14 @@ async function planoInclui(conv, cli) {
   let r = null; try { r = await um('planos_regras', { plano: cli.plano }); } catch (e) { r = null; }
   const inc = ((r && r.inclusos) || []).filter((x) => !/^tudo do plano/i.test(x)), nao = (r && r.nao_inclusos) || [];
   const anterior = ((r && r.inclusos) || []).find((x) => /^tudo do plano/i.test(x));
-  let msg = await txt('plano_inclui', { plano: String(NOMES_PLANO[cli.plano] || 'plano').toLowerCase(), itens: (anterior ? ['• ' + anterior.toLowerCase()] : []).concat(inc.map((x) => '• ' + x.charAt(0).toLowerCase() + x.slice(1))).join('\n') });
-  if (nao.length) msg += await txt('plano_nao_inclui', { itens: nao.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join(', ') });
+  const nomePlano = String(NOMES_PLANO[cli.plano] || 'Seu plano');
+  let msg = await txt('plano_inclui', { plano: nomePlano.toLowerCase(), plano_titulo: nomePlano, itens: (anterior ? [anterior] : []).concat(inc).map((x) => '• ' + x).join('\n') });
+  if (nao.length) msg += await txt('plano_nao_inclui', { itens: nao.map((x) => '• ' + x).join('\n') });
   return diz(conv, msg);
 }
 async function materialComo(conv) {
   const k = await kbPorChave('enviar_material'); const t = k ? k.resposta : '';
-  const i = t.search(/\n\s*e me conta os 4 dados/i);
+  const i = t.search(/\n\s*(e me conta os 4 dados|\*os 4 dados\*)/i);
   return diz(conv, i > 0 ? t.slice(0, i).trim() : t || 'manda aqui no suporte, sempre como DOCUMENTO (assim não perde qualidade) 💫');
 }
 // ---------- Dicas de gravação: submenu + texto da base (ou o de reserva) + imagem de /img/suporte/ se existir ----------
@@ -692,6 +707,8 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     if (!estado.avisou_bloqueio) { await salvarEstado(conv, { ...estado, avisou_bloqueio: true }); await diz(conv, await txt('bloqueado')); }
     return;
   }
+  // prévia da formatação: só o número de teste (TESTE_WHATSAPP), com "#previa" ou "#previa regua"
+  if (e.texto && /^#pr[eé]via\b/i.test(String(e.texto).trim()) && ehNumeroTeste(tel)) return previa(conv, /r[eé]gua|cobran/i.test(e.texto) ? 'regua' : 'bot');
   if (estado.avisou_bloqueio) await salvarEstado(conv, { ...estado, avisou_bloqueio: false, bloqueado_ate: null });
 
   // material (foto, vídeo, documento) de número VERIFICADO vai para o Drive do cliente, mesmo com a equipe atendendo.
@@ -783,7 +800,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
 }
 // toque no menu (lista/botão) com a conversa "com a equipe" depois de um chamado automático: o bot responde,
 // desde que a equipe ainda não tenha falado nessa conversa e ela não tenha sido assumida no admin (sem prazo)
-const MENU_IDS = /^(m|f|g|c|p|e|r|d|k|o)_[a-z0-9_]+$/;
+const MENU_IDS = /^((m|f|g|c|p|e|r|d|k|o)_[a-z0-9_]+|pgdados:[A-Za-z0-9_-]+)$/;
 async function menuLiberado(conv, e) {
   if (!e || !e.id || !MENU_IDS.test(e.id) || !conv.humano_ate) return false;
   const L = (await get('wa_mensagens', { conversa_id: conv.id, direcao: 'out', 'created_at>=': conv.humano_desde || conv.humano_ate }, null, 50)) || [];
@@ -846,7 +863,8 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
     if (!t || SAUDACAO_SO.test(t)) return;
   }
   if (/^menu$/i.test(t)) return menuCliente(conv, nome);
-
+  // botão "Pix e boleto" dos modelos de cobrança: manda os dados daquela cobrança em mensagens separadas
+  if (/^pgdados:/.test(e.id || '')) return dadosDaCobranca(conv, cli, contato, e.id.slice(8));
 
   switch (e.id) {
     case 'm_plano': return submenu(conv, 'plano_menu', MENU_PLANO);
