@@ -1,54 +1,48 @@
--- 2026-12-17 — Base de respostas (kb_respostas), revisão 2: padrão do WhatsApp no tom da Ju (minúsculas).
--- 1ª linha emoji + *título*, linha em branco, blocos curtos, tópicos "• ", passos "1. ". MESMO conteúdo de antes, só a forma,
--- com estas exceções pedidas pelo Isaque:
---   • diaria: sai o valor da hora extra ("R$ 140 por hora iniciada" vira "entra hora adicional, conforme o contrato")
---   • stories: plano 03 ganha "eventos e viagens contam como até 2 possibilidades por mês" e a observação "a gente publica o que você envia"
---   • revisoes = alteracao_video (mesmo texto) e aprovacao = trello (mesmo texto)
---   • camera_iphone: 5 passos, igual ao passo a passo com prints
---   • palavras-chave: "quanto demora" vai para prazos; horario só com "demora pra responder"; "alterar o vídeo" vai para alteracao_video
--- arquivos_brutos e cancelamento: só a forma (o conteúdo ainda vai ser decidido).
+-- 2026-12-17 — Base de respostas (kb_respostas), revisão 3 (substitui a revisão 2, que NÃO foi rodada).
+-- Padrão do WhatsApp no tom da Ju + duas regras do Isaque:
+--  REGRA 1: o bot não cita termos de contrato (os contratos variam por cliente). NEUTRALIZADAS (resposta neutra
+--           "esse assunto depende do seu contrato, então vou passar pra equipe te responder" + encaminhar = true):
+--           cancelamento, arquivos_brutos, atraso_pagamento, remarcar_diaria, diaria_adicional, prazos.
+--           AJUSTADAS (sem o termo de contrato): diaria, revisoes/alteracao_video, aprovacao/trello, recesso, raio,
+--           resultados, trafego, post_extra, feriados.
+--  REGRA 2: plano V1 incluído em diaria, stories, artes, drone e post_extra.
+--  palavras-chave: "quanto demora" vai para prazos; horario só com "demora pra responder"; "alterar o vídeo" vai para alteracao_video.
 -- Seguro e idempotente:
---   1) guarda uma cópia dos textos e palavras atuais em kb_respostas_backup_20261217 (só na 1ª vez; RLS ligado, sem acesso pelo navegador);
---   2) cada UPDATE só troca se o texto ainda for EXATAMENTE o de 17/12 (conferido pelo md5). Texto editado depois fica como está.
--- Não apaga nada. Reversão: db/2026-12-17_kb_formatacao_2_REVERSAO.sql (volta pela cópia).
+--   1) guarda uma cópia de texto, palavras e encaminhar em kb_respostas_backup_20261217b (só na 1ª vez; RLS ligado, sem acesso pelo navegador);
+--   2) cada UPDATE só troca se o texto ainda for EXATAMENTE o de hoje (conferido pelo md5). Texto editado depois fica como está.
+-- Não apaga nada. Reversão: db/2026-12-17_kb_conteudo_3_REVERSAO.sql (volta pela cópia).
 
-create table if not exists public.kb_respostas_backup_20261217 as
-  select chave, resposta, palavras, now() as copiado_em from public.kb_respostas;
-alter table public.kb_respostas_backup_20261217 enable row level security;
+create table if not exists public.kb_respostas_backup_20261217b as
+  select chave, resposta, palavras, encaminhar, now() as copiado_em from public.kb_respostas;
+alter table public.kb_respostas_backup_20261217b enable row level security;
 
-update public.kb_respostas set resposta = $k$✏️ *revisões*
+update public.kb_respostas set resposta = $k$✏️ *revisões e ajustes*
 
-• cada material tem até *2 revisões*
-• manda os ajustes *juntos numa mensagem só*, com o minuto e o que mudar (ex.: _"0:12 trocar a música"_)
-• mudança de conceito ou regravação já é um *serviço novo*$k$, updated_at = now()
+• manda tudo *numa mensagem só*, com o minuto e o que mudar (ex.: _"0:12 trocar a música"_)
+• se for post do feed, pode comentar direto no card do Trello 💫$k$, updated_at = now()
  where chave = 'alteracao_video' and md5(resposta) = '4118f790a02b7d6ba6975760e716121f';
 
 update public.kb_respostas set resposta = $k$✅ *aprovação*
 
-• *feed:* comenta *"aprovado"* no card do Trello, em até *48h*
-• sem resposta, o studio pode não publicar
+• *feed:* comenta *"aprovado"* no card do Trello
 • *stories:* podem ser aprovados aqui no whatsapp 🫂$k$, updated_at = now()
  where chave = 'aprovacao' and md5(resposta) = '02edb4954011ac91c8798fb4811120b3';
 
-update public.kb_respostas set resposta = $k$🗂️ *arquivos brutos e encerramento*
+update public.kb_respostas set resposta = $k$🗂️ *arquivos e encerramento*
 
-• os arquivos brutos *não são entregues*
-• no encerramento, o material editado fica num drive organizado, disponível por *5 dias corridos* depois do envio do link$k$, updated_at = now()
+esse assunto depende do seu contrato, então vou passar pra equipe te responder 💫$k$, encaminhar = true, updated_at = now()
  where chave = 'arquivos_brutos' and md5(resposta) = '122b8004e65573d8b4d8724a1b52a08b';
 
 update public.kb_respostas set resposta = $k$🎨 *artes e design gráfico*
 
-• *planos 02 e 03:* datas comemorativas, feriados e aniversários são conteúdo temático e já estão inclusos
-• *plano 01:* não tem artes
-• *design gráfico* (convite, vaga, placa, folder e impresso): incluso só no *plano 03*; nos outros planos, orçamos à parte 💌$k$, updated_at = now()
+• *planos 02 e 03:* datas comemorativas, feriados e aniversários já estão inclusos
+• *V1 e plano 01:* não incluem artes
+• *design gráfico* (convite, vaga, placa, folder e impresso): incluso só no *plano 03*; nos outros planos, a equipe te passa as opções 💌$k$, updated_at = now()
  where chave = 'artes' and md5(resposta) = 'f303a1042f11b32547b6939dd27feb37';
 
 update public.kb_respostas set resposta = $k$🔴 *pagamento em atraso*
 
-• multa de *2%* + juros de *1% ao mês*
-• depois de *5 dias*, os serviços podem ser *pausados*
-
-cobrança e boleto eu só trato com o responsável do contrato 🫂$k$, updated_at = now()
+esse assunto depende do seu contrato, então vou passar pra equipe te responder 💫$k$, encaminhar = true, updated_at = now()
  where chave = 'atraso_pagamento' and md5(resposta) = 'ba8b5d02012b43a50f1b50a833131efb';
 
 update public.kb_respostas set resposta = $k$🎙️ *áudio limpinho*
@@ -83,28 +77,23 @@ depois é gravar na *vertical (9:16)*, no modo vídeo, com a lente *1x* 💫$k$,
 
 update public.kb_respostas set resposta = $k$🫂 *cancelamento*
 
-• precisa de aviso de *30 dias*
-• multa de *30% dos meses restantes* (20% na renovação)
-
-esse assunto é com a equipe, já avisei por aqui 🫂$k$, updated_at = now()
+esse assunto depende do seu contrato, então vou passar pra equipe te responder 💫$k$, encaminhar = true, updated_at = now()
  where chave = 'cancelamento' and md5(resposta) = '8ba68888ff7f4eef0495aa41fe57611f';
 
 update public.kb_respostas set resposta = $k$📸 *diária de captação*
 
 a diária tem *data fixa no mês*:
+• *V1:* 1 captação de até *2h* (3 vídeos de até 1 min ou 4 de 30 s)
 • *plano 01:* 1 diária de até *2h* (até 3 conteúdos de 1 min)
 • *plano 02:* 1 diária de até *3h*
 • *plano 03:* *2 diárias* de até *3h*
 
-⏱️ tem *tolerância de 20 min*. passou disso, entra hora adicional, conforme o contrato 💫$k$, updated_at = now()
+⏱️ tem *tolerância de 20 min* 💫$k$, updated_at = now()
  where chave = 'diaria' and md5(resposta) = '2a08c4bb42451238b22e71d2ff5eca3d';
 
 update public.kb_respostas set resposta = $k$➕ *diária adicional*
 
-diária adicional ou gravação fora da data combinada:
-• é *cobrada à parte*
-• precisa ser pedida com *72h* de antecedência
-• depende da agenda 💫$k$, updated_at = now()
+esse assunto depende do seu contrato, então vou passar pra equipe te responder 💫$k$, encaminhar = true, updated_at = now()
  where chave = 'diaria_adicional' and md5(resposta) = '1809730db053c51fc8d90c3d633332a8';
 
 update public.kb_respostas set resposta = $k$🎬 *dicas rapidinhas pra gravar bem*
@@ -120,7 +109,10 @@ _quer o passo a passo da câmera? é só pedir_ 💫$k$, updated_at = now()
 
 update public.kb_respostas set resposta = $k$🚁 *drone*
 
-drone é só no *plano 03* ou contratado à parte 💫$k$, updated_at = now()
+• *plano 03:* inclui drone
+• *V1, plano 01 e plano 02:* não incluem drone
+
+se precisar, a equipe te passa as opções 💫$k$, updated_at = now()
  where chave = 'drone' and md5(resposta) = '0b38b41d2296fae7c784389026b795f3';
 
 update public.kb_respostas set resposta = $k$📎 *como enviar material*
@@ -153,9 +145,9 @@ pode falar comigo sobre:
 • gravação
 • envio de material
 • aprovação de stories
-• prazos e dúvidas do plano
+• dúvidas do plano
 
-_financeiro, boleto, contrato e cancelamento são só com o responsável do contrato._$k$, updated_at = now()
+_financeiro, boleto e contrato são só com o responsável do contrato._$k$, updated_at = now()
  where chave = 'equipe_cliente' and md5(resposta) = '98b7050f1130c0834abeb581f92f8b6f';
 
 update public.kb_respostas set resposta = $k$🤳 *imagem firme*
@@ -168,7 +160,7 @@ update public.kb_respostas set resposta = $k$🤳 *imagem firme*
 update public.kb_respostas set resposta = $k$📆 *feriados e prazos*
 
 • feriados e fins de semana: *sem atendimento*
-• conteúdo para essas datas: enviar com *5 dias úteis* de antecedência 💌$k$, updated_at = now()
+• conteúdo para essas datas: envia *com antecedência* 💌$k$, updated_at = now()
  where chave = 'feriados' and md5(resposta) = '9dcf536721d7a4197def9265398dac6c';
 
 update public.kb_respostas set resposta = $k$🕘 *horário de atendimento*
@@ -202,20 +194,20 @@ update public.kb_respostas set resposta = $k$☀️ *luz natural*
 
 update public.kb_respostas set resposta = $k$📌 *post extra*
 
-post extra ou fora do calendário é ampliação de escopo, então *orçamos à parte* 💌$k$, updated_at = now()
+post extra não está incluso no plano; a equipe te passa as opções 💌
+
+_no V1 quem posta é você: o studio entrega os vídeos._$k$, updated_at = now()
  where chave = 'post_extra' and md5(resposta) = 'ef30cec2a200dd90060276bd2095f3d7';
 
 update public.kb_respostas set resposta = $k$⏳ *prazos de entrega*
 
-• *vídeo e foto:* até *7 dias úteis* depois da captação
-• *arte e design:* até *10 dias úteis* depois de recebermos todas as informações 💫$k$, updated_at = now()
+esse assunto depende do seu contrato, então vou passar pra equipe te responder 💫$k$, encaminhar = true, updated_at = now()
  where chave = 'prazos' and md5(resposta) = 'bc608d086b9463e6f69379d102a28a51';
 
-update public.kb_respostas set resposta = $k$📍 *raio de cobertura*
+update public.kb_respostas set resposta = $k$📍 *onde a gente grava*
 
-• *praia grande, santos e são vicente:* sem custo, com até *2 locais por diária*
-• outras cidades: só com acordo de custo
-• deslocamento entre obras no mesmo dia é com o transporte do cliente$k$, updated_at = now()
+• atendemos *praia grande, santos e são vicente*
+• outras cidades: a equipe combina com você 💫$k$, updated_at = now()
  where chave = 'raio' and md5(resposta) = 'b51975671dd38b521a9080fe45127e2a';
 
 update public.kb_respostas set resposta = $k$🎄 *recesso de fim de ano*
@@ -227,28 +219,23 @@ nesse período:
 • sem captação e sem stories
 • a equipe não atende, mas eu continuo aqui pra dúvidas
 • posts de feed já ficam agendados
-• material enviado no recesso é produzido a partir do retorno
-
-_o recesso não tem desconto nem reposição._$k$, updated_at = now()
+• material enviado no recesso é produzido a partir do retorno$k$, updated_at = now()
  where chave = 'recesso' and md5(resposta) = 'a27606b7223fddaad205f3b61c105c9c';
 
 update public.kb_respostas set resposta = $k$🔄 *remarcar ou cancelar diária*
 
-• *menos de 48h:* a diária é perdida
-• *mais de 48h:* depende da agenda, sem garantia no mesmo mês
-• diária que cai em *feriado* não é reposta$k$, updated_at = now()
+esse assunto depende do seu contrato, então vou passar pra equipe te responder 💫$k$, encaminhar = true, updated_at = now()
  where chave = 'remarcar_diaria' and md5(resposta) = '3bb4f2621c27b6269a29e8744581c2f3';
 
 update public.kb_respostas set resposta = $k$📈 *resultados*
 
-a gente cuida da estratégia e do conteúdo com todo o carinho, mas *não garante* número de seguidores nem vendas 💫$k$, updated_at = now()
+a gente cuida da estratégia e do conteúdo com todo o carinho, e o resultado depende de vários fatores 💫$k$, updated_at = now()
  where chave = 'resultados' and md5(resposta) = '5ee2fb6793d00f6f269220eaf788ab9b';
 
-update public.kb_respostas set resposta = $k$✏️ *revisões*
+update public.kb_respostas set resposta = $k$✏️ *revisões e ajustes*
 
-• cada material tem até *2 revisões*
-• manda os ajustes *juntos numa mensagem só*, com o minuto e o que mudar (ex.: _"0:12 trocar a música"_)
-• mudança de conceito ou regravação já é um *serviço novo*$k$, updated_at = now()
+• manda tudo *numa mensagem só*, com o minuto e o que mudar (ex.: _"0:12 trocar a música"_)
+• se for post do feed, pode comentar direto no card do Trello 💫$k$, updated_at = now()
  where chave = 'revisoes' and md5(resposta) = '902802042ae28bb521e91ce184093f16';
 
 update public.kb_respostas set resposta = $k$🧾 *2ª via e pix*
@@ -260,6 +247,7 @@ a 2ª via do boleto e o pix eu mando por aqui só para o *responsável do contra
 
 update public.kb_respostas set resposta = $k$📲 *stories*
 
+• *V1:* não inclui stories
 • *plano 01:* não inclui stories
 • *plano 02:* diários, até *4 por dia*, com acompanhamento e repost do que você manda
 • *plano 03:* diários com curadoria, até *10 por dia*; eventos e viagens contam como até *2 possibilidades por mês*
@@ -267,16 +255,14 @@ update public.kb_respostas set resposta = $k$📲 *stories*
 _a gente publica o que você envia: sem material, sem obrigação de postar no dia._$k$, updated_at = now()
  where chave = 'stories' and md5(resposta) = '57de0927ee15f37c91bc9190010605de';
 
-update public.kb_respostas set resposta = $k$📣 *tráfego pago e outras redes*
+update public.kb_respostas set resposta = $k$📣 *tráfego pago*
 
-• ficam fora do plano e só entram por *aditivo*
-• a verba de anúncio é sempre do cliente 💌$k$, updated_at = now()
+tráfego pago não está incluso no plano; a equipe te explica as opções 💌$k$, updated_at = now()
  where chave = 'trafego' and md5(resposta) = '98f31a6020d76ff39089660adb127759';
 
 update public.kb_respostas set resposta = $k$✅ *aprovação*
 
-• *feed:* comenta *"aprovado"* no card do Trello, em até *48h*
-• sem resposta, o studio pode não publicar
+• *feed:* comenta *"aprovado"* no card do Trello
 • *stories:* podem ser aprovados aqui no whatsapp 🫂$k$, updated_at = now()
  where chave = 'trello' and md5(resposta) = '3cd7019590b270edc1da8866ff234fb8';
 

@@ -167,7 +167,7 @@ async function txt(chave, vars = {}) { const m = await config('textos_menu', MEN
 // ---------- handoff ----------
 // alerta para a equipe (números de Ajustes): alerta_equipe_v2 (campos curtos) quando a Meta aprovar; até lá, o modelo atual
 export async function alertaEquipeVars(resumo, nomeCliente, { plano } = {}) {
-  const nomePlano = plano ? String(NOMES_PLANO[plano] || plano) : (nomeCliente ? 'não informado' : 'visitante');
+  const nomePlano = plano ? (plano === 'v1' ? 'V1' : String(NOMES_PLANO[plano] || plano)) : (nomeCliente ? 'não informado' : 'visitante');
   return [String(nomeCliente || 'visitante').slice(0, 60), resumoCurto(resumo, 90), nomePlano.slice(0, 40), await prazoRetorno()];
 }
 export async function avisarEquipe(resumo, nomeCliente, extra = {}) {
@@ -354,13 +354,15 @@ async function planoInclui(conv, cli) {
   const pl = await planoDoCliente(cli);
   if (!pl.conhecido) return diz(conv, await txt('plano_a_confirmar'));
   let r = null; try { r = await um('planos_regras', { plano: cli.plano }); } catch (e) { r = null; }
-  const inc = ((r && r.inclusos) || []).filter((x) => !/^tudo do plano/i.test(x)), nao = (r && r.nao_inclusos) || [];
+  // regra 1: nada de número de revisões nem adicionais (termos de contrato)
+  const inc = ((r && r.inclusos) || []).filter((x) => !/^tudo do plano/i.test(x) && !TERMO_PLANO.test(x)), nao = ((r && r.nao_inclusos) || []).filter((x) => !TERMO_PLANO.test(x));
   const anterior = ((r && r.inclusos) || []).find((x) => /^tudo do plano/i.test(x));
-  const nomePlano = String(NOMES_PLANO[cli.plano] || 'seu plano').toLowerCase(), mi = (x) => '• ' + x.charAt(0).toLowerCase() + x.slice(1);
+  const nomePlano = cli.plano === 'v1' ? 'V1' : String(NOMES_PLANO[cli.plano] || 'seu plano').toLowerCase(), mi = (x) => '• ' + x.charAt(0).toLowerCase() + x.slice(1);
   let msg = await txt('plano_inclui', { plano: nomePlano, plano_titulo: nomePlano, itens: (anterior ? [anterior] : []).concat(inc).map(mi).join('\n') });
   if (nao.length) msg += await txt('plano_nao_inclui', { itens: nao.map(mi).join('\n') });
   return diz(conv, msg);
 }
+export const TERMO_PLANO = /(revis[aãoõ]|adicional|R\$|\d+\s*%|multa|juros|cl[aá]usula)/i;
 async function materialComo(conv) {
   const k = await kbPorChave('enviar_material'); const t = k ? k.resposta : '';
   const i = t.search(/\n[^\n]*(e me conta os 4 dados|\*os 4 dados\*)/i);
@@ -546,8 +548,10 @@ const DICAS_DIRETAS = ['estabilidade', 'luz_natural', 'audio_microfone', 'limpar
 // testes de 12/12: financeiro curto abre o submenu; sábado tem gravação com valor adicional; análise semanal não existe; V1 e roteiro
 const FIN_CURTO = /^\s*(o\s+|meu\s+|ver\s+(o\s+)?)?(financeiro|boletos?|pagamentos?|pagar|pix|2a via|2ª via|segunda via)\s*[?!.]*\s*$/i;
 const SABADO = /s[aá]bado/i, SABADO_GRAVA = /(grav|capta|di[aá]ria|film|fotograf|sess[aã]o de fotos?)/i;
-// preço da hora extra/adicional: nunca cita valor; hora adicional conforme o contrato (cláusula 16.2) e a equipe confirma
-const HORA_EXTRA = /(hora|horas)\s+(extra|adicional|a mais|excedente)/i, PRECO = /(quanto|valor|pre[cç]o|custa|cobra|r\$)/i;
+// REGRA 1: o bot não cita termos de contrato (variam por cliente). Temas de contrato → resposta neutra + equipe + alerta.
+const HORA_EXTRA = /(hora|horas)\s+(extra|adicional|a mais|excedente)/i;
+const temaContrato = (t) => !!t && (CONTRATO.test(t) || HORA_EXTRA.test(t) || /\b(cancelar|cancelamento|cancela)\b/i.test(t));
+const CONTRATO = /(cl[aá]usula|\bmulta|\bjuros|rescis|rescind|aviso pr[eé]vio|reembols|\bdesconto|reposi[cç][aã]o|\brepor\b|garant[ie]|arquivos? brutos?|\bbrutos?\b|encerramento do contrato|fim do contrato|quebra de contrato|meu contrato diz|pelo contrato|no contrato)/i;
 // agendar/marcar gravação ou diária: pede 2 ou 3 opções de dia e horário (a equipe confirma)
 const AGENDAR = /\b(agend\w*|marcar|marca)\b/i, AGENDAR_OBJ = /(grav|di[aá]ria|capta|filmag)/i, AGENDAR_NAO = /(remarc|desmarc|cancel|reagend)/i;
 const ANALISE = /an[aá]lise (semanal|da semana|toda semana)|relat[oó]rio semanal/i;
@@ -559,10 +563,12 @@ export async function regraDireta(t, { perfil, base, plano = null }) {
   if (perfil === 'responsavel' && VENC_TROCA.test(t)) return { tipo: 'vencimento' };
   if (ANALISE.test(t)) return { tipo: 'texto', chave: 'analise_semanal' };
   if (SABADO.test(t) && SABADO_GRAVA.test(t)) return { tipo: 'sabado' };
-  if (HORA_EXTRA.test(t) && PRECO.test(t)) return { tipo: 'hora_extra' };
+  if (HORA_EXTRA.test(t) || CONTRATO.test(t)) return { tipo: 'contrato', motivo: HORA_EXTRA.test(t) ? 'hora extra / hora adicional' : 'tema de contrato' };
   if (AGENDAR.test(t) && AGENDAR_OBJ.test(t) && !AGENDAR_NAO.test(t)) return { tipo: 'texto', chave: 'grav_agendar' };
   if (plano === 'v1' && V1_ROTEIRO.test(t)) return { tipo: 'texto', chave: 'v1_roteiro' };
   const top = buscarKb(base, t, true)[0];
+  // tema da base marcado "sempre passar para a equipe" (cancelamento, prazos, remarcar...): resposta neutra da base + equipe
+  if (top && top.r.encaminhar && top.s >= 3) return { tipo: 'contrato', item: top.r, motivo: top.r.tema };
   if (CEL_ACAO.test(t) && CEL_OBJ.test(t)) return { tipo: 'camera', qual: MARCA_AND.test(t) && !MARCA_IOS.test(t) ? 'android' : 'iphone' };
   if (top && DICAS_DIRETAS.includes(top.r.chave) && top.s >= 4) {
     if (top.r.chave === 'camera_iphone') return { tipo: 'camera', qual: 'iphone' };
@@ -578,9 +584,9 @@ async function aplicarRegra(conv, cli, contato, t, rg) {
     await diz(conv, await txt('sabado_gravacao'));
     return handoff(conv, { motivo: `gravação no sábado (valor adicional, conforme disponibilidade): "${t.slice(0, 100)}"`, cliente: cli });
   }
-  if (rg.tipo === 'hora_extra') {
-    await diz(conv, await txt('hora_extra'));
-    return handoff(conv, { motivo: `quer saber o valor da hora adicional da diária: "${t.slice(0, 80)}"`, cliente: cli, silencioso: true });
+  if (rg.tipo === 'contrato') {
+    await diz(conv, rg.item ? rg.item.resposta : await txt('contrato_neutro'));
+    return handoff(conv, { motivo: `${rg.motivo} (depende do contrato): "${t.slice(0, 70)}"`, cliente: cli, silencioso: true });
   }
   if (rg.tipo === 'login') {
     const k = await kbPorChave('login_instagram');
@@ -921,16 +927,16 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
   switch (e.id) {
     case 'm_plano': return submenu(conv, 'plano_menu', MENU_PLANO);
     case 'p_inclui': return planoInclui(conv, cli);
-    case 'p_entregas': await diz(conv, await daBase('prazos', 'vídeo e foto ficam prontos em até 7 dias úteis depois da captação 💫')); return diz(conv, await daBase('aprovacao', ''));
+    case 'p_entregas': return diz(conv, await txt('entregas_info'));
     case 'p_duvida': return diz(conv, await txt('plano_duvida'));
     case 'f_nf': return notaFiscalMenu(conv, cli, contato);
     case 'g_agendar': return diz(conv, await txt('grav_agendar'));
-    case 'g_remarcar': await diz(conv, await daBase('remarcar_diaria', '')); return diz(conv, await txt('grav_remarcar_pedido'));
+    case 'g_remarcar': return diz(conv, await txt('grav_remarcar_pedido'));
     case 'g_dicas': return dicasMenu(conv);
     case 'g_manual': return gravManual(conv, cli);
     case 'k_android': await diz(conv, await daBase('camera_android', DICAS_PADRAO.camera_android || '')); return diz(conv, await txt('dica_mais'));
     case 'c_diaria': return diz(conv, await daBase('diaria'));
-    case 'c_prazos': return diz(conv, await daBase('prazos'));
+    case 'c_prazos': return diz(conv, await txt('entregas_info'));   // item saiu do menu (prazo de entrega depende do contrato)
     case 'c_revisoes': return diz(conv, await daBase('revisoes'));
     case 'c_aprovacao': return diz(conv, await daBase('aprovacao'));
     case 'c_pagina': return diz(conv, await txt('como_pagina', { link: COMO_TRABALHAR_URL }));
@@ -959,6 +965,8 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
   }
   // equipe do cliente: financeiro, contrato, cancelamento e dados do responsável só com o responsável
   if (contato.perfil !== 'responsavel' && restritoEquipe(t) && !/falar com a equipe|chama(r)? (a|alguém da) equipe/i.test(t)) return diz(conv, await txt('so_responsavel_equipe'));
+  // regra 1: cancelamento, rescisão, desconto e outros termos de contrato → resposta neutra + equipe (antes do "falar com alguém")
+  if (temaContrato(t)) { await diz(conv, await txt('contrato_neutro')); return handoff(conv, { motivo: 'assunto de contrato: "' + t.slice(0, 80) + '"', cliente: cli, silencioso: true }); }
   if (pedeHumano(t)) return handoff(conv, { motivo: 'pedido do cliente: "' + t.slice(0, 100) + '"', cliente: cli });
   if (t && !e.id && estado.lote && estado.lote.aguardando && estado.lote.ate > Date.now() && !/\?\s*$/.test(t) && !FINANCEIRO.test(t)) return respostaLote(conv, cli, t, estado);
   if (!t) return menuCliente(conv, nome);
@@ -1031,13 +1039,14 @@ async function simular(pergunta, { perfil, plano, cliente }) {
   }
   if (SAUDACAO_SO.test(t) || /^menu$/i.test(t)) { const m = await config('textos_menu', MENU_PADRAO); return junta({ resposta: (m.saudacao_cliente || MENU_PADRAO.saudacao_cliente).replace('{nome}', primeiro(contato.nome)) + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'saudação: mostra o menu' + ref }); }
   if (contato.perfil !== 'responsavel' && restritoEquipe(t) && !/falar com a equipe/i.test(t)) return junta({ resposta: await txt('so_responsavel_equipe'), origem: 'menu', detalhe: 'regra: equipe não trata esse assunto' + ref });
+  if (temaContrato(t)) return junta({ resposta: await txt('contrato_neutro'), origem: 'menu', detalhe: 'regra: assunto de contrato → resposta neutra, encaminhar = true, alerta para a equipe' + ref });
   if (pedeHumano(t)) return handoffTxt();
   const base = (await kbAtiva(cli.plano_status === 'a_confirmar' ? null : cli.plano)).filter((r) => r.chave !== 'visitante_sobre').filter((r) => contato.perfil === 'responsavel' || !['atraso_pagamento', 'cancelamento', 'segunda_via'].includes(r.chave));
   const rg = await regraDireta(t, { perfil: contato.perfil, base, plano: cli.plano_status === 'a_confirmar' ? null : cli.plano });
   if (rg && rg.tipo === 'fin_menu') return junta({ resposta: (await txt('fin_menu')) + '\n' + menuTxt(MENU_FINANCEIRO), origem: 'menu', detalhe: 'regra: financeiro → menu do Financeiro (2ª via, Pix, vencimento)' + ref });
   if (rg && rg.tipo === 'texto') return junta({ resposta: await txt(rg.chave), origem: 'menu', detalhe: 'regra: ' + ({ analise_semanal: 'análise semanal não faz parte dos planos (sem orçamento)', v1_roteiro: 'V1 e roteiro: auxílio e direção do videomaker', grav_agendar: 'agendar gravação → pede 2 ou 3 opções de dia e horário' }[rg.chave] || rg.chave) + ref });
   if (rg && rg.tipo === 'sabado') return junta({ resposta: (await txt('sabado_gravacao')) + '\n\n' + (await textoHandoff()), origem: 'menu', detalhe: 'regra: gravação no sábado → valor adicional + passa para a equipe' + ref });
-  if (rg && rg.tipo === 'hora_extra') return junta({ resposta: await txt('hora_extra'), origem: 'menu', detalhe: 'regra: valor da hora adicional → conforme o contrato (cláusula 16.2), sem citar valor; a equipe confirma' + ref });
+  if (rg && rg.tipo === 'contrato') return junta({ resposta: rg.item ? rg.item.resposta : await txt('contrato_neutro'), origem: 'menu', detalhe: 'regra: assunto de contrato (' + rg.motivo + ') → resposta neutra, encaminhar = true, alerta para a equipe' + ref });
   if (rg && rg.tipo === 'login') { const k = await kbPorChave('login_instagram'); return junta({ resposta: (k ? k.resposta + '\n\n' : '') + (await txt('login_alerta')), origem: 'menu', detalhe: 'regra: login no Instagram → alerta URGENTE + push na hora (também no recesso)' + ref }); }
   if (rg && rg.tipo === 'vencimento') { const h = await textoHandoff(); return junta({ resposta: (await txt('vencimento_dias')) + '\n\n' + h, origem: 'menu', detalhe: 'regra: troca de vencimento (10 ou 20) → passa para a equipe' + ref }); }
   if (rg && rg.tipo === 'camera') {

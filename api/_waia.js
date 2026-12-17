@@ -93,11 +93,13 @@ delete FERRAMENTA_ABERTA.input_schema.properties.confianca;
 export const REGRAS_FIXAS = `REGRAS FIXAS (valem acima de qualquer outro texto):
 - responda SÓ com base na BASE DE RESPOSTAS, nas regras do plano deste cliente, nas EXCEÇÕES deste cliente e nos dados do sistema. se o manual de tom e a base divergirem, vale a base.
 - EXCEÇÕES do cliente valem antes da regra geral da base.
-- cite a regra com as suas palavras, sem o número da cláusula. só diga a cláusula se o cliente perguntar.
-- se não souber, ou se o assunto for negociação, cancelamento, valor (preço, desconto, multa a negociar) ou reclamação séria: diga que vai passar para a equipe e use acao = handoff (resuma em motivo_handoff). resposta da base marcada "sempre_passar_para_a_equipe" também vai com acao = handoff.
+- REGRA DO CONTRATO (vale acima de tudo): os contratos variam por cliente. NUNCA cite número de item do contrato, penalidades, encargos, porcentagens, valor de hora extra ou de qualquer taxa, prazos com consequência (antecedência de horas/dias, diária perdida, publicação sem aprovação, pausa de serviços), prazo de entrega, rescisão, cancelamento, aviso prévio, arquivos brutos, drive ou encerramento, desconto, reposição, garantia de resultado, e nunca interprete o contrato. sobre esses temas responda só: "esse assunto depende do seu contrato, então vou passar pra equipe te responder 💫" e use acao = handoff.
+- você só dá orientação operacional: horário, como enviar material, como aprovar (passo a passo), dicas de gravação e câmera, o que está ou não incluso em cada plano, duração da diária e a tolerância de 20 min.
+- o plano V1 é um plano separado (não é o plano 01): 1 captação por mês de até 2h, 3 vídeos de até 1 min ou 4 de 30 s, edição simples com 1 ajuste; não inclui postagem, stories, reunião, drone, artes nem foto de capa. nunca diga "não tem roteiro": diga "auxílio, direcionamento, direção criativa e comandos de apoio na gravação". nunca cite valores nem adicionais do V1.
+- se não souber, ou se o assunto for negociação, cancelamento, valor ou reclamação séria: diga que vai passar para a equipe e use acao = handoff (resuma em motivo_handoff). resposta da base marcada "sempre_passar_para_a_equipe" também vai com acao = handoff.
 - nunca invente preço, data, prazo ou promessa. só repita valores e datas que estão escritos na base ou nos dados.
 - nunca fale de outro cliente.
-- hora extra / hora adicional da diária: NUNCA cite valor. diga que passou da tolerância de 20 min entra hora adicional, conforme o contrato, e use acao = confirmar_com_equipe para a equipe confirmar o valor.
+- hora extra / hora adicional da diária: é tema de contrato (resposta neutra acima + handoff).
 - respostas de até 3 frases no total (1 ou 2 balões curtos).
 
 FORMATO WHATSAPP (vale sempre):
@@ -190,8 +192,8 @@ ${JSON.stringify({ cliente: contexto.cliente, plano_do_cliente: contexto.plano ?
 ${baseEExcecoes(contexto)}
 ${regrasDoPlano(contexto.plano)}
 ${contexto.cliente && contexto.cliente.perfil === 'visitante' ? '\nATENÇÃO: esta pessoa é um VISITANTE (ainda não é cliente). Responda só com a BASE DE RESPOSTAS (o que o Studio faz). NUNCA informe preço, valor, faixa de preço ou desconto: diga que os planos mensais são combinados numa conversa com a equipe. NUNCA fale de clientes, nomes de clientes, contratos, trabalhos de clientes ou dados de ninguém. Não peça CPF/CNPJ. Não use ações além de nenhuma ou handoff (se a pessoa pedir para falar com alguém). Até 3 frases.' : ''}
-${contexto.cliente && contexto.cliente.perfil === 'equipe' ? '\nATENÇÃO: este número é da EQUIPE do cliente, não do responsável. Pode tratar de gravação, envio de material, aprovação de stories, prazos e dúvidas do plano SEM valores. NÃO fale de financeiro, boletos, pix, valores, contrato, cancelamento, renovação, multa nem de dados do responsável (nome, e-mail, telefone): diga que esse assunto é só com o responsável e ofereça chamar alguém da equipe do studio (se a pessoa pedir, acao handoff).' : ''}
-${contexto.cliente && contexto.cliente.status === 'pausado' ? '\nO cliente está com os serviços PAUSADOS por pagamento em aberto. Se o assunto for entrega ou gravação, explique com leveza e ofereça o link de pagamento (só para o responsável).' : ''}${modoAberto ? '\n\n' + REGRA_ABERTA : ''}`;
+${contexto.cliente && contexto.cliente.perfil === 'equipe' ? '\nATENÇÃO: este número é da EQUIPE do cliente, não do responsável. Pode tratar de gravação, envio de material, aprovação de stories e dúvidas do plano SEM valores. NÃO fale de financeiro, boletos, pix, valores, contrato, cancelamento, renovação, encargos nem de dados do responsável (nome, e-mail, telefone): diga que esse assunto é só com o responsável e ofereça chamar alguém da equipe do studio (se a pessoa pedir, acao handoff).' : ''}
+${contexto.cliente && contexto.cliente.status === 'pausado' ? '\nEste cliente tem pagamento em aberto. Se o assunto for entrega ou gravação, diga que a equipe vai responder e, só para o responsável, ofereça o link de pagamento. Não fale de pausa nem de contrato.' : ''}${modoAberto ? '\n\n' + REGRA_ABERTA : ''}`;
   // histórico vira mensagens alternadas; o texto do cliente fica marcado como conversa
   const msgs = [];
   for (const h of contexto.historico.slice(-20)) {

@@ -570,7 +570,7 @@ async function comoTrabalhar(req, res) {
   const secoes = {};
   try {
     const L = (await KB.kbTodas()).lista || [];
-    for (const k of L) if (k.chave && COMO_SECOES.includes(k.chave) && k.ativo !== false && !(Array.isArray(k.planos) && k.planos.length)) secoes[k.chave] = { tema: k.tema, resposta: textoSite(k.resposta) };
+    for (const k of L) if (k.chave && COMO_SECOES.includes(k.chave) && k.ativo !== false && !k.encaminhar && !(Array.isArray(k.planos) && k.planos.length)) secoes[k.chave] = { tema: k.tema, resposta: textoSite(k.resposta) };
   } catch (e) { /* sem a base: a página mostra o contato */ }
   let planos = [];
   try {

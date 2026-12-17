@@ -14,9 +14,8 @@ const BOOL = ['design', 'artes_tematicas', 'drone', 'analise_semanal', 'reuniao_
 
 // regras que valem para todos os planos (editáveis em Ajustes > Regras dos planos; chave regras_comuns em wa_config)
 export const REGRAS_COMUNS_PADRAO = `- atendimento da equipe: segunda a sexta, das 9h às 18h. recessos e feriados aparecem nos avisos do sistema.
-- prazo de arte: até 10 dias úteis depois de receber todas as informações.
-- aprovação pelo Trello + WhatsApp: no máximo 2 revisões, com o feedback reunido numa mensagem só; entrega final em até 3 dias úteis.
-- no fim do contrato, o Drive fica disponível por 5 dias corridos depois do envio do link.`;
+- aprovação do feed pelo Trello (comentar "aprovado" no card) e dos stories pelo WhatsApp; ajustes juntos numa mensagem só.
+- prazos de entrega, revisões, encerramento e qualquer termo de contrato: a equipe responde (os contratos variam por cliente).`;
 
 export const codigoValido = (c) => CODIGOS.includes(String(c || ''));
 
@@ -26,11 +25,14 @@ export async function regrasTodas() {
 }
 
 // texto curto e seguro para a IA: só o que está confirmado; o resto vira "a confirmar com a equipe"
+// regra 1: itens com termos de contrato (nº de revisões, adicionais, valores) não vão para a IA
+const TERMO = /(revis[aãoõ]|adicional|R\$|\d+\s*%|multa|juros|cl[aá]usula)/i;
 export function resumoParaIA(r) {
   if (!r) return null;
   const pend = new Set(Array.isArray(r.a_confirmar) ? r.a_confirmar : []);
   const ok = {}, aConfirmar = [];
   for (const k of Object.keys(CAMPOS)) {
+    if (k === 'revisoes_por_material') continue;   // regra 1: número de revisões é termo de contrato
     if (pend.has(k) || r[k] == null) { aConfirmar.push(CAMPOS[k]); continue; }
     let v = r[k];
     if (BOOL.includes(k)) v = v ? 'incluso' : 'não incluso';
@@ -40,9 +42,9 @@ export function resumoParaIA(r) {
   }
   return {
     plano: r.nome, confirmado: ok, a_confirmar_com_a_equipe: aConfirmar,
-    itens_inclusos: (Array.isArray(r.inclusos) ? r.inclusos : []).slice(0, 25),
-    nao_inclusos: (Array.isArray(r.nao_inclusos) ? r.nao_inclusos : []).slice(0, 25),
-    observacoes: r.observacoes || undefined,
+    itens_inclusos: (Array.isArray(r.inclusos) ? r.inclusos : []).filter((x) => !TERMO.test(x)).slice(0, 25),
+    nao_inclusos: (Array.isArray(r.nao_inclusos) ? r.nao_inclusos : []).filter((x) => !TERMO.test(x)).slice(0, 25),
+    // observações internas (valores, fontes) não vão para a IA
   };
 }
 

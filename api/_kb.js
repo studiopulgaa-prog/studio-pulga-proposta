@@ -27,7 +27,8 @@ export async function kbPorChave(chave) {
   try { const r = await um('kb_respostas', { chave, ativo: true }); return r || null; } catch (e) { return null; }
 }
 // formato enxuto para a IA (sem ids)
-export const kbParaIA = (L) => L.map((r) => ({ tema: r.tema, resposta: r.resposta, clausula: r.clausula || undefined, sempre_passar_para_a_equipe: r.encaminhar || undefined }));
+// regra 1: a cláusula do contrato NUNCA vai para a IA
+export const kbParaIA = (L) => L.map((r) => ({ tema: r.tema, resposta: r.resposta, sempre_passar_para_a_equipe: r.encaminhar || undefined }));
 
 const PARADAS = new Set(['qual', 'quais', 'como', 'voces', 'voce', 'para', 'pra', 'que', 'tem', 'uma', 'umas', 'uns', 'por', 'com', 'sem', 'mais', 'isso', 'esse', 'essa', 'este', 'esta', 'aqui', 'ola', 'bom', 'boa', 'dia', 'tarde', 'noite', 'tudo', 'bem', 'obrigado', 'obrigada', 'ainda', 'quando', 'onde', 'porque', 'sobre', 'pode', 'posso', 'consigo', 'gostaria', 'queria', 'preciso', 'fazer', 'faz', 'fazem', 'tambem', 'muito', 'meu', 'minha', 'nosso', 'nossa', 'vai', 'vou', 'sim', 'nao']);
 // busca por palavra-chave (sem IA): pontua palavras-chave, tema e pergunta de exemplo

@@ -26,14 +26,14 @@ export const MENU_PADRAO = {
   midia_documento: 'recebi! 💫 me conta onde foi (obra e cidade), o que foi feito, quem é o arquiteto (e o @) e se pode marcar?',
   midia_sem_drive: 'recebi! 💫 arquivos pesados é melhor mandar pelo drive pra não perder qualidade. a equipe te passa o link certinho.',
   audio: 'ainda não consigo ouvir áudio por aqui 🥹 consegue me escrever?',
-  pausado_texto: 'os serviços estão pausados até a regularização do pagamento. no menu financeiro tem o link certinho 💌',
+  pausado_texto: 'tem um pagamento em aberto por aqui 💌 no menu financeiro tem o link certinho. qualquer dúvida, a equipe te responde.',
   sem_ia: 'escolhe uma opção do menu que eu te ajudo 💫',
   fora_horario: 'oi! 💫 agora estamos fora do horário de atendimento ({horario}). a equipe volta {quando}.\n\nse for urgente de verdade, escreve URGENTE que eu aviso a equipe na hora 🫂',
   recesso_fora: 'oi! 💫 estamos em recesso ({aviso}). a equipe não atende nesse período, mas eu continuo aqui pra dúvidas. a equipe volta dia {volta} e te responde assim que voltar.\n\nse for urgente (como um aviso de login estranho no instagram), escreve URGENTE que eu aviso a equipe na hora 🫂',
   handoff_recesso: 'vou chamar a equipe! 🫂 estamos em recesso: a equipe volta dia {volta} e te responde assim que voltar.',
   recesso_volta: 'estamos em recesso: a equipe volta dia {volta} e te responde assim que voltar 💫',
   vencimento_dias: 'os dias de vencimento disponíveis são 10 ou 20 💌',
-  sabado_gravacao: 'dá sim! gravação no sábado é possível, com valor adicional, a combinar com a equipe e conforme a disponibilidade 💫',
+  sabado_gravacao: 'gravação no sábado a equipe combina com você, conforme a disponibilidade 💫',
   v1_roteiro: 'na gravação você tem auxílio, direcionamento, direção criativa e comandos de apoio do videomaker; o conteúdo dos vídeos é alinhado com você 💫',
   analise_semanal: 'a análise semanal não faz parte dos planos 💫',
   fin_menu: '💰 *financeiro*\n\no que você precisa? escolhe uma opção 👇',
@@ -55,7 +55,8 @@ export const MENU_PADRAO = {
   mat_menu: '📎 *enviar material*\n\nescolhe uma opção 👇',
   mat_dados: '📝 *os 4 dados*\n\njunto com o material, me conta:\n1. onde (obra e cidade)\n2. o que foi feito\n3. quem (arquiteto e @)\n4. se pode marcar',
   rec_menu: '📅 *recesso, feriados e atendimento*\n\nescolhe uma opção 👇',
-  hora_extra: '⏱️ *hora adicional*\n\npassou da *tolerância de 20 min*, entra *hora adicional*, conforme o contrato (cláusula 16.2).\n\nvou pedir pra equipe te confirmar o valor certinho 🫂',
+  contrato_neutro: 'esse assunto depende do seu contrato, então vou passar pra equipe te responder 💫',
+  entregas_info: '📦 *minhas entregas*\n\n• o feed fica organizado no Trello: cada post tem um card\n• pra saber a data de uma entrega, me fala qual que eu passo pra equipe 💫',
   email_pedir: 'pra eu deixar seu cadastro completo, qual seu e-mail? (é só pra avisos, não muda nada do contrato)',
   email_ok: 'anotado ✅ obrigada!',
   email_invalido: 'hmm, esse e-mail parece incompleto 🤔 confere e me manda de novo? se preferir, é só seguir a conversa',
@@ -106,7 +107,6 @@ export const MENU_GRAVACAO = [
 ];
 export const MENU_COMO = [
   { id: 'c_diaria', titulo: '🎥 Diária', descricao: 'duração, tolerância e hora extra' },
-  { id: 'c_prazos', titulo: '⏱️ Prazos', descricao: 'quando fica pronto' },
   { id: 'c_revisoes', titulo: '✏️ Revisões', descricao: 'quantas e como pedir' },
   { id: 'c_aprovacao', titulo: '✅ Aprovação', descricao: 'como aprovar feed e stories' },
   { id: 'c_pagina', titulo: '🔗 Página completa', descricao: 'todas as regras num link' },
@@ -204,7 +204,7 @@ COMO O STUDIO FUNCIONA:
 - roteiro: é do cliente, mas no dia da gravação o studio dirige tudo (posição, fala, ritmo). referências são bem-vindas.
 - stories: o cliente manda o material do dia a dia e o studio monta a narrativa e posta.
 - onboarding: o cliente novo recebe o link do formulário do seu nicho e a senha (use a ação enviar_onboarding).
-- contrato: assinatura digital; primeiro pagamento na assinatura, depois todo mês no dia 10 ou 20, conforme o contrato.
+- contrato: assinatura digital pela clicksign. você nunca explica nem interpreta o contrato.
 - reunião de alinhamento mensal por google meet. você só confirma datas que a equipe já marcou.
 - agendar ou remarcar gravação: colete 2 ou 3 opções de dia e horário e passe para a equipe (handoff com o resumo). nunca confirme data sozinha.
 - arquivos e material: o cliente manda aqui no suporte, sempre como documento, com os 4 dados (veja "Como enviar material" na base de respostas).
@@ -221,7 +221,7 @@ GRAVAÇÃO (resumo do manual do studio; use a ação enviar_manual_gravacao quan
 - estabilidade: duas mãos ou cotovelo apoiado no corpo, movimento lento, sem virar rápido.
 - em obra: bota ou tênis, blusa ou camiseta, calça. nada de chinelo, regata ou bermuda.
 
-FINANCEIRO (só com perfil responsável; os dados vêm no contexto): informe vencimento e valor a partir dos dados do sistema e use a ação enviar_link_pagamento para mandar o link (nunca escreva links você mesma). com atraso acima de 5 dias corridos o contrato prevê pausa dos serviços até a regularização, multa de 2% e juros de 1% ao mês. explique com leveza, sem ameaça. desconto, parcelamento, mudança de vencimento e cancelamento vão sempre para a equipe.
+FINANCEIRO (só com perfil responsável; os dados vêm no contexto): informe vencimento e valor a partir dos dados do sistema e use a ação enviar_link_pagamento para mandar o link (nunca escreva links você mesma). atraso, encargos, pausa, desconto, parcelamento, mudança de vencimento e cancelamento: diga que depende do contrato e passe para a equipe.
 
 PASSE PARA A EQUIPE (ação handoff) quando: reclamação, insatisfação ou cliente irritado; cancelamento, pausa ou mudança de plano; desconto ou negociação; pedido fora do escopo ou urgência de entrega; assunto pessoal ou sensível; você não entendeu 2 vezes seguidas; o cliente pediu uma pessoa.
 
@@ -270,7 +270,7 @@ export const DICAS_PADRAO = {
   "audio_microfone": "pra áudio limpinho 🎙️ fala perto do celular (de um palmo a um braço), em lugar sem eco e sem barulho (ar-condicionado, obra, rua). microfone de lapela ajuda muito. grava 5 segundos de teste e escuta antes de gravar tudo.",
   "estabilidade": "pra imagem firme 🤳 segura com as duas mãos, cotovelos colados no corpo, e anda devagar. se tiver, usa tripé ou estabilizador (gimbal). nada de zoom gravando: prefere chegar mais perto.",
   "segunda_via": "a 2ª via do boleto e o pix eu mando por aqui só para o responsável do contrato 💌 é só tocar em Financeiro no menu.",
-  "alteracao_video": "pra pedir alteração, manda tudo numa mensagem só, com o minuto e o que mudar (ex.: \"0:12 trocar a música\"). cada material tem até 2 revisões; mudança de conceito ou regravação já é um serviço novo 💫",
-  "equipe_cliente": "quem é da equipe do cliente pode falar comigo sobre gravação, envio de material, aprovação de stories, prazos e dúvidas do plano 💫 financeiro, boleto, contrato e cancelamento são só com o responsável do contrato.",
-  "trello": "o feed é organizado no trello: cada post tem um card. pra aprovar, comenta \"aprovado\" no card em até 48h; pra pedir ajuste, comenta no card o que mudar 💌 se não tiver acesso, me avisa que eu peço pra equipe liberar."
+  "alteracao_video": "pra pedir ajuste, manda tudo numa mensagem só, com o minuto e o que mudar (ex.: \"0:12 trocar a música\") 💫",
+  "equipe_cliente": "quem é da equipe do cliente pode falar comigo sobre gravação, envio de material, aprovação de stories e dúvidas do plano 💫 financeiro, boleto e contrato são só com o responsável do contrato.",
+  "trello": "o feed é organizado no trello: cada post tem um card. pra aprovar, comenta \"aprovado\" no card; pra pedir ajuste, comenta no card o que mudar 💌",
 };

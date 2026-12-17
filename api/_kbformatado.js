@@ -1,35 +1,41 @@
 // api/_kbformatado.js — textos da Base de respostas no padrão do WhatsApp (tom da Ju, minúsculas): 1ª linha emoji + *título*,
-// linha em branco, blocos curtos, tópicos "• ", passos "1. ". Fonte do SQL db/2026-12-17_kb_formatacao_2.sql e da prévia (#previa).
-// Mesmo conteúdo de antes, só a forma. Exceção pedida pelo Isaque: a diária não cita mais o valor da hora adicional.
+// linha em branco, blocos curtos, tópicos "• ", passos "1. ". Fonte do SQL db/2026-12-17_kb_conteudo_3.sql e da prévia (#previa).
+// Revisão 3 (17/12): sem termos de contrato (regra 1) e com o plano V1 (regra 2).
 // O bot no dia a dia usa sempre o que está no banco (kb_respostas), não este arquivo.
-const REVISOES = '✏️ *revisões*\n\n• cada material tem até *2 revisões*\n• manda os ajustes *juntos numa mensagem só*, com o minuto e o que mudar (ex.: _"0:12 trocar a música"_)\n• mudança de conceito ou regravação já é um *serviço novo*';
-const APROVACAO = '✅ *aprovação*\n\n• *feed:* comenta *"aprovado"* no card do Trello, em até *48h*\n• sem resposta, o studio pode não publicar\n• *stories:* podem ser aprovados aqui no whatsapp 🫂';
+// REGRA 1 (Isaque, 17/12): o bot NÃO cita termos de contrato (cláusula, multa, juros, %, valores de hora extra/taxas,
+// antecedência com consequência, cancelamento, arquivos brutos/encerramento, desconto, reposição, garantia). Os contratos
+// variam por cliente: esses temas recebem a resposta neutra abaixo, com encaminhar = true (vai para a equipe + alerta).
+export const NEUTRO = 'esse assunto depende do seu contrato, então vou passar pra equipe te responder 💫';
+export const NEUTRALIZADAS = ['cancelamento', 'arquivos_brutos', 'atraso_pagamento', 'remarcar_diaria', 'diaria_adicional', 'prazos'];
+const neutro = (titulo) => titulo + '\n\n' + NEUTRO;
+const REVISOES = '✏️ *revisões e ajustes*\n\n• manda tudo *numa mensagem só*, com o minuto e o que mudar (ex.: _"0:12 trocar a música"_)\n• se for post do feed, pode comentar direto no card do Trello 💫';
+const APROVACAO = '✅ *aprovação*\n\n• *feed:* comenta *"aprovado"* no card do Trello\n• *stories:* podem ser aprovados aqui no whatsapp 🫂';
 export const KB_FORMATADO = {
-  diaria: '📸 *diária de captação*\n\na diária tem *data fixa no mês*:\n• *plano 01:* 1 diária de até *2h* (até 3 conteúdos de 1 min)\n• *plano 02:* 1 diária de até *3h*\n• *plano 03:* *2 diárias* de até *3h*\n\n⏱️ tem *tolerância de 20 min*. passou disso, entra hora adicional, conforme o contrato 💫',
-  recesso: '🎄 *recesso de fim de ano*\n\n📅 *de 21/12/2026 a 03/01/2027*\na gente volta na *segunda, 04/01/2027* 💫\n\nnesse período:\n• sem captação e sem stories\n• a equipe não atende, mas eu continuo aqui pra dúvidas\n• posts de feed já ficam agendados\n• material enviado no recesso é produzido a partir do retorno\n\n_o recesso não tem desconto nem reposição._',
-  feriados: '📆 *feriados e prazos*\n\n• feriados e fins de semana: *sem atendimento*\n• conteúdo para essas datas: enviar com *5 dias úteis* de antecedência 💌',
+  diaria: '📸 *diária de captação*\n\na diária tem *data fixa no mês*:\n• *V1:* 1 captação de até *2h* (3 vídeos de até 1 min ou 4 de 30 s)\n• *plano 01:* 1 diária de até *2h* (até 3 conteúdos de 1 min)\n• *plano 02:* 1 diária de até *3h*\n• *plano 03:* *2 diárias* de até *3h*\n\n⏱️ tem *tolerância de 20 min* 💫',
+  recesso: '🎄 *recesso de fim de ano*\n\n📅 *de 21/12/2026 a 03/01/2027*\na gente volta na *segunda, 04/01/2027* 💫\n\nnesse período:\n• sem captação e sem stories\n• a equipe não atende, mas eu continuo aqui pra dúvidas\n• posts de feed já ficam agendados\n• material enviado no recesso é produzido a partir do retorno',
+  feriados: '📆 *feriados e prazos*\n\n• feriados e fins de semana: *sem atendimento*\n• conteúdo para essas datas: envia *com antecedência* 💌',
   horario: '🕘 *horário de atendimento*\n\n• *segunda a sexta, das 9h às 18h*\n• fora desse horário, a gente responde no próximo dia útil 🫂',
-  prazos: '⏳ *prazos de entrega*\n\n• *vídeo e foto:* até *7 dias úteis* depois da captação\n• *arte e design:* até *10 dias úteis* depois de recebermos todas as informações 💫',
+  prazos: neutro('⏳ *prazos de entrega*'),
   revisoes: REVISOES,
   alteracao_video: REVISOES,
-  stories: '📲 *stories*\n\n• *plano 01:* não inclui stories\n• *plano 02:* diários, até *4 por dia*, com acompanhamento e repost do que você manda\n• *plano 03:* diários com curadoria, até *10 por dia*; eventos e viagens contam como até *2 possibilidades por mês*\n\n_a gente publica o que você envia: sem material, sem obrigação de postar no dia._',
-  remarcar_diaria: '🔄 *remarcar ou cancelar diária*\n\n• *menos de 48h:* a diária é perdida\n• *mais de 48h:* depende da agenda, sem garantia no mesmo mês\n• diária que cai em *feriado* não é reposta',
-  atraso_pagamento: '🔴 *pagamento em atraso*\n\n• multa de *2%* + juros de *1% ao mês*\n• depois de *5 dias*, os serviços podem ser *pausados*\n\ncobrança e boleto eu só trato com o responsável do contrato 🫂',
+  stories: '📲 *stories*\n\n• *V1:* não inclui stories\n• *plano 01:* não inclui stories\n• *plano 02:* diários, até *4 por dia*, com acompanhamento e repost do que você manda\n• *plano 03:* diários com curadoria, até *10 por dia*; eventos e viagens contam como até *2 possibilidades por mês*\n\n_a gente publica o que você envia: sem material, sem obrigação de postar no dia._',
+  remarcar_diaria: neutro('🔄 *remarcar ou cancelar diária*'),
+  atraso_pagamento: neutro('🔴 *pagamento em atraso*'),
   aprovacao: APROVACAO,
   trello: APROVACAO,
   enviar_material: '📎 *como enviar material*\n\nmanda aqui no suporte, sempre como *DOCUMENTO* (assim não perde qualidade) 💫\n\n📱 *iPhone*\n1. toca no +\n2. documento\n3. escolher foto ou vídeo\n4. seleciona e envia\n\n🤖 *Android*\n1. toca no clipe 📎\n2. documento\n3. procurar outros documentos\n4. galeria (ou imagens/vídeos)\n5. seleciona e envia\n\n📝 *os 4 dados*\n1. onde (obra e cidade)\n2. o que foi feito\n3. quem (arquiteto e @)\n4. se pode marcar',
   camera_iphone: '📱 *câmera do iPhone*\n\nsão 5 passos:\n1. abre os ajustes e toca em câmera\n2. toca em gravação de vídeo\n3. escolhe *4K a 30 fps* (ou a maior resolução da lista)\n4. deixa o *vídeo HDR desligado*\n5. volta pra tela câmera e liga a *grade*\n\ndepois é gravar na *vertical (9:16)*, no modo vídeo, com a lente *1x* 💫',
   camera_android: '📱 *câmera do Android*\n\n_os nomes mudam um pouco de marca pra marca._\n\n1. câmera > engrenagem > tamanho do vídeo: *4K (UHD) a 30 fps*\n2. liga as linhas de *grade*\n3. deixa o *vídeo HDR / HDR10+ desligado*\n4. grava na *vertical (9:16)*, no modo vídeo, com a lente *1x*',
-  arquivos_brutos: '🗂️ *arquivos brutos e encerramento*\n\n• os arquivos brutos *não são entregues*\n• no encerramento, o material editado fica num drive organizado, disponível por *5 dias corridos* depois do envio do link',
-  cancelamento: '🫂 *cancelamento*\n\n• precisa de aviso de *30 dias*\n• multa de *30% dos meses restantes* (20% na renovação)\n\nesse assunto é com a equipe, já avisei por aqui 🫂',
-  drone: '🚁 *drone*\n\ndrone é só no *plano 03* ou contratado à parte 💫',
-  artes: '🎨 *artes e design gráfico*\n\n• *planos 02 e 03:* datas comemorativas, feriados e aniversários são conteúdo temático e já estão inclusos\n• *plano 01:* não tem artes\n• *design gráfico* (convite, vaga, placa, folder e impresso): incluso só no *plano 03*; nos outros planos, orçamos à parte 💌',
-  raio: '📍 *raio de cobertura*\n\n• *praia grande, santos e são vicente:* sem custo, com até *2 locais por diária*\n• outras cidades: só com acordo de custo\n• deslocamento entre obras no mesmo dia é com o transporte do cliente',
-  resultados: '📈 *resultados*\n\na gente cuida da estratégia e do conteúdo com todo o carinho, mas *não garante* número de seguidores nem vendas 💫',
-  trafego: '📣 *tráfego pago e outras redes*\n\n• ficam fora do plano e só entram por *aditivo*\n• a verba de anúncio é sempre do cliente 💌',
-  post_extra: '📌 *post extra*\n\npost extra ou fora do calendário é ampliação de escopo, então *orçamos à parte* 💌',
-  diaria_adicional: '➕ *diária adicional*\n\ndiária adicional ou gravação fora da data combinada:\n• é *cobrada à parte*\n• precisa ser pedida com *72h* de antecedência\n• depende da agenda 💫',
-  equipe_cliente: '🫂 *o que a equipe do cliente pode pedir*\n\npode falar comigo sobre:\n• gravação\n• envio de material\n• aprovação de stories\n• prazos e dúvidas do plano\n\n_financeiro, boleto, contrato e cancelamento são só com o responsável do contrato._',
+  arquivos_brutos: neutro('🗂️ *arquivos e encerramento*'),
+  cancelamento: neutro('🫂 *cancelamento*'),
+  drone: '🚁 *drone*\n\n• *plano 03:* inclui drone\n• *V1, plano 01 e plano 02:* não incluem drone\n\nse precisar, a equipe te passa as opções 💫',
+  artes: '🎨 *artes e design gráfico*\n\n• *planos 02 e 03:* datas comemorativas, feriados e aniversários já estão inclusos\n• *V1 e plano 01:* não incluem artes\n• *design gráfico* (convite, vaga, placa, folder e impresso): incluso só no *plano 03*; nos outros planos, a equipe te passa as opções 💌',
+  raio: '📍 *onde a gente grava*\n\n• atendemos *praia grande, santos e são vicente*\n• outras cidades: a equipe combina com você 💫',
+  resultados: '📈 *resultados*\n\na gente cuida da estratégia e do conteúdo com todo o carinho, e o resultado depende de vários fatores 💫',
+  trafego: '📣 *tráfego pago*\n\ntráfego pago não está incluso no plano; a equipe te explica as opções 💌',
+  post_extra: '📌 *post extra*\n\npost extra não está incluso no plano; a equipe te passa as opções 💌\n\n_no V1 quem posta é você: o studio entrega os vídeos._',
+  diaria_adicional: neutro('➕ *diária adicional*'),
+  equipe_cliente: '🫂 *o que a equipe do cliente pode pedir*\n\npode falar comigo sobre:\n• gravação\n• envio de material\n• aprovação de stories\n• dúvidas do plano\n\n_financeiro, boleto e contrato são só com o responsável do contrato._',
   login_instagram: '🔐 *login no instagram*\n\na equipe *sempre avisa antes* de entrar na sua conta.\n\nse chegou uma notificação de login que você não esperava, me avisa aqui que eu passo pra equipe *na hora* 🫂',
   segunda_via: '🧾 *2ª via e pix*\n\na 2ª via do boleto e o pix eu mando por aqui só para o *responsável do contrato* 💌\n\né só tocar em *financeiro* no menu.',
   audio_microfone: '🎙️ *áudio limpinho*\n\n• fala perto do celular (de *um palmo a um braço*)\n• lugar sem eco e sem barulho (ar-condicionado, obra, rua)\n• microfone de *lapela* ajuda muito\n• grava *5 segundos de teste* e escuta antes de gravar tudo',

@@ -42,8 +42,8 @@ export async function previa(conv, qual = 'bot') {
   await rotulo('abertura da gravação (menu Gravação)');
   await manda(() => lista(tel, { corpo: MENU_PADRAO.grav_menu, botao: 'ver opções', itens: MENU_GRAVACAO }, op));
   for (const k of ['diaria', 'recesso', 'stories', 'atraso_pagamento', 'aprovacao']) { await rotulo('base de respostas · ' + k); await manda(() => texto(tel, K[k], op)); }
-  await rotulo('pergunta "quanto custa a hora extra?" (sem valor; a equipe confirma)');
-  await manda(() => texto(tel, MENU_PADRAO.hora_extra, op));
+  await rotulo('pergunta "quanto custa a hora extra?" (assunto de contrato: resposta neutra + equipe)');
+  await manda(() => texto(tel, MENU_PADRAO.contrato_neutro, op));
   await rotulo('alerta para a equipe (alerta_equipe_v2, quando a Meta aprovar)');
   const t = TEMPLATES.find((x) => x.name === 'alerta_equipe_v2');
   await manda(() => texto(tel, preenche(t.texto, ['Exemplo Arquitetura', 'quer saber o valor da hora adicional da diária', 'Plano 02', 'qui, 17/12, até 18h']), op));
