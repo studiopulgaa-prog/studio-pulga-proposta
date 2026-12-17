@@ -2,7 +2,7 @@
 // Chamado só pelo cron (api/lembretes.js). Envio sempre pelo Resend (api/_resend.js).
 // Regras: só 9h-11h (Brasília) em dia útil; nunca o mesmo e-mail duas vezes (reserva atômica no banco ANTES de enviar);
 // para tudo se a proposta estiver fechada, oculta, sem e-mail, descadastrada ou se o cliente já escolheu plano.
-import { esc, emailValido, fmtValidade, emailProposta, FOTO_EQUIPE } from './_resend.js';
+import { esc, emailValido, fmtValidade, emailProposta } from './_resend.js';
 import { enviarRegistrado, registrar } from './_envio.js';
 import { unsubUrl, WA, SITE } from './_email.js';
 import { LINK_OK } from './_seg.js';
@@ -126,14 +126,13 @@ const botao = (href, txt) => `<table role="presentation" align="center" cellpadd
 export const ASSINATURA = 'Os pulguinhas do Studio Pulga';
 export const whatsapp = (msg) => `https://wa.me/${WA}?text=${encodeURIComponent(msg)}`;
 
-function moldura({ assunto, pre, kicker, corpo, lh, semRodape, foto = true }) {
+function moldura({ assunto, pre, kicker, corpo, lh, semRodape }) {
   const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(assunto)}</title></head>
 <body style="margin:0;padding:0;background:#F4EADD;font-family:Arial,Helvetica,sans-serif">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#F4EADD">${esc(pre)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4EADD"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden">
 <tr><td style="background:#6E2C14;padding:28px 30px;text-align:center"><div style="font-family:'Arial Black',Arial,sans-serif;font-size:26px;font-weight:900;letter-spacing:.04em;color:#F4EADD">STUDIO PULGA</div><div style="font-size:11px;letter-spacing:.18em;color:#d9bfae;margin-top:6px">${esc(kicker)}</div></td></tr>
-${foto ? FOTO_EQUIPE : ''}
 <tr><td style="padding:34px 32px 8px">${corpo}<p style="margin:0 0 26px;font-size:16px;line-height:1.65;color:#4a3a33">Um abraço,<br><strong style="color:#6E2C14">${esc(ASSINATURA)}</strong></p></td></tr>
 <tr><td style="background:#EAD8C5;padding:20px;text-align:center;font-size:12px;line-height:1.6;color:#6b5a50"><strong>Studio Pulga</strong> · Praia Grande, SP · (13) 9 9605-7099${semRodape ? '' : `<br><a href="${esc(unsubUrl(lh))}" style="color:#6b5a50">Não quero mais receber estes e-mails</a>`}</td></tr>
 </table></td></tr></table></body></html>`;
@@ -344,7 +343,7 @@ ${av.length ? h3('Atenção: limite diário') + lista(av, (x) => esc(x.detalhe |
 ${ativo ? '' : h3('Teria sido enviado (simulação)') + lista(sim, (x) => `${esc(fmtDia(String(x.em).slice(0, 10)))} · ${esc(x.email)} · ${esc(x.campanha ? 'Sazonal ' + x.campanha : (ROTULO[x.tipo] || x.tipo))}`)}
 ${h3('Agendado para os próximos 7 dias')}${lista(prox, (x) => `${esc(fmtDia(x.data))} · ${esc(x.cliente || '')} (${esc(x.email)}) · ${esc(x.rotulo)}`)}${avProx.map((x) => `<p style="margin:0 0 8px;font-size:13px;color:#b3261e">${esc(fmtDia(x.data))}: ${esc(x.aviso)}</p>`).join('')}
 <p style="margin:16px 0 0;font-size:13px;color:#6b5a50">Detalhes no admin, aba <strong>E-mails</strong>.</p>`;
-  const html = moldura({ assunto, pre: `Enviados: ${st.enviados || 0} · Agendados: ${prox.length}`, kicker: 'RESUMO SEMANAL', lh: null, corpo, semRodape: true, foto: false });
+  const html = moldura({ assunto, pre: `Enviados: ${st.enviados || 0} · Agendados: ${prox.length}`, kicker: 'RESUMO SEMANAL', lh: null, corpo, semRodape: true });
   const texto = [`Resumo semanal — modo ${ativo ? 'LIGADO' : 'SIMULAÇÃO'}`, `Enviados: ${st.enviados || 0} | Entregues: ${st.entregues || 0} | Rejeitados: ${st.rejeitados || 0} | Spam: ${st.spam || 0} | Falhas: ${st.erros || 0} | Descadastros: ${st.descadastros || 0}`,
     ...(av.map((x) => 'ATENÇÃO: ' + x.detalhe)), ativo ? '' : `Simulados: ${sim.length}`, 'Próximos 7 dias:', ...prox.map((x) => `${fmtDia(x.data)} ${x.email} ${x.rotulo}`)].filter(Boolean).join('\n');
   return { assunto, html, texto };
