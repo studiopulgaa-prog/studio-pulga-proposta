@@ -50,6 +50,11 @@ export const fmtValidade = (iso) => {
   return d.toLocaleDateString('pt-BR', { ...BR, day: '2-digit', month: '2-digit', year: 'numeric' }) + ' às ' + d.toLocaleTimeString('pt-BR', { ...BR, hour: '2-digit', minute: '2-digit' });
 };
 
+// foto da equipe logo abaixo da faixa marrom (URL absoluta: e-mail não carrega caminho relativo).
+// Com imagens bloqueadas aparece só o texto alternativo; o texto e o botão não dependem dela.
+export const FOTO_EQUIPE_URL = 'https://proposta.studiopulga.com.br/img/email-equipe.jpg';
+export const FOTO_EQUIPE = `<tr><td style="padding:20px 20px 0;line-height:0;font-size:0"><img src="${FOTO_EQUIPE_URL}" width="560" alt="Equipe Studio Pulga" style="display:block;width:100%;max-width:560px;height:auto;border:0;outline:none;text-decoration:none;border-radius:12px;background:#EAD8C5;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#6E2C14"></td></tr>`;
+export const ASSINATURA_EMAIL = 'Os pulguinhas do Studio Pulga';
 export function emailProposta({ cliente, link, expira }) {
   const nome = primeiroNome(cliente);
   const val = fmtValidade(expira);
@@ -60,6 +65,7 @@ export function emailProposta({ cliente, link, expira }) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4EADD"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden">
 <tr><td style="background:#6E2C14;padding:28px 30px;text-align:center"><div style="font-family:'Arial Black',Arial,sans-serif;font-size:26px;font-weight:900;letter-spacing:.04em;color:#F4EADD">STUDIO PULGA</div><div style="font-size:11px;letter-spacing:.18em;color:#d9bfae;margin-top:6px">SUA PROPOSTA</div></td></tr>
+${FOTO_EQUIPE}
 <tr><td style="padding:34px 32px 8px">
 <p style="margin:0 0 16px;font-size:18px;line-height:1.5;color:#6E2C14;font-weight:700">Olá${nome ? ', ' + esc(nome) : ''}!</p>
 <p style="margin:0 0 16px;font-size:16px;line-height:1.65;color:#4a3a33">Preparei uma proposta exclusiva para você. É só tocar no botão abaixo para ver todos os detalhes.</p>
@@ -67,10 +73,10 @@ export function emailProposta({ cliente, link, expira }) {
 <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#6b5a50;text-align:center">Ela é individual e tem validade até <strong style="color:#6E2C14">${esc(val)}</strong>.</p>
 <p style="margin:0 0 22px;font-size:12px;line-height:1.6;color:#6b5a50;text-align:center;word-break:break-all">Se o botão não abrir, copie este endereço no navegador:<br><a href="${esc(link)}" style="color:#6E2C14">${esc(link)}</a></p>
 <p style="margin:0 0 6px;font-size:16px;line-height:1.65;color:#4a3a33">Qualquer dúvida, é só responder este e-mail.</p>
-<p style="margin:0 0 26px;font-size:16px;line-height:1.65;color:#4a3a33">Um abraço,<br><strong style="color:#6E2C14">Equipe Studio Pulga</strong></p>
+<p style="margin:0 0 26px;font-size:16px;line-height:1.65;color:#4a3a33">Um abraço,<br><strong style="color:#6E2C14">${esc(ASSINATURA_EMAIL)}</strong></p>
 </td></tr>
 <tr><td style="background:#EAD8C5;padding:20px;text-align:center;font-size:12px;line-height:1.6;color:#6b5a50"><strong>Studio Pulga</strong> · Praia Grande, SP · (13) 9 9605-7099<br>Este e-mail foi enviado porque você pediu uma proposta à Studio Pulga.</td></tr>
 </table></td></tr></table></body></html>`;
-  const texto = `Olá${nome ? ', ' + nome : ''}!\n\nPreparei uma proposta exclusiva para você: ${link}\n\nEla é individual e tem validade até ${val}.\n\nQualquer dúvida, é só responder este e-mail.\n\nUm abraço,\nEquipe Studio Pulga\nStudio Pulga · Praia Grande, SP · (13) 9 9605-7099`;
+  const texto = `Olá${nome ? ', ' + nome : ''}!\n\nPreparei uma proposta exclusiva para você: ${link}\n\nEla é individual e tem validade até ${val}.\n\nQualquer dúvida, é só responder este e-mail.\n\nUm abraço,\n${ASSINATURA_EMAIL}\nStudio Pulga · Praia Grande, SP · (13) 9 9605-7099`;
   return { assunto, html, texto };
 }
