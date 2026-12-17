@@ -11,9 +11,9 @@ export async function dadosPagamento(p) {
 // lista de mensagens (texto exato), na ordem. Também usada no simulador da régua.
 export function mensagensPagamento({ pix, linha, link }) {
   const L = [];
-  if (pix) L.push('🔑 *Pix copia e cola*', pix);
-  if (linha) L.push('🧾 *Linha digitável do boleto*', linha);
-  if (link) L.push('🔗 *Fatura completa:*\n' + link);
+  if (pix) L.push('🔑 *pix copia e cola*', pix);
+  if (linha) L.push('🧾 *linha digitável do boleto*', linha);
+  if (link) L.push('🔗 *fatura completa:*\n' + link);
   return L;
 }
 export async function enviarDadosPagamento(tel, p, op = {}, dados = null) {
@@ -28,12 +28,12 @@ export function resumoCobranca(p, hojeYmd) {
   const atraso = p.status === 'OVERDUE';
   const ref = referencia(p);
   return [
-    (atraso ? '🔴 *Pagamento em atraso*' : '⏰ *Pagamento em aberto*'),
+    (atraso ? '🔴 *pagamento em atraso*' : '⏰ *pagamento em aberto*'),
     '',
-    `📌 *Referência:* ${ref}`,
-    `💰 *Valor:* ${brl(p.valor)}`,
-    `📅 *${atraso ? 'Venceu em' : 'Vencimento'}:* ${quando(p.vencimento, hojeYmd)}`,
-    `⚠️ *Status:* ${atraso ? 'em aberto' : 'pendente'}`,
+    `📌 *referência:* ${ref}`,
+    `💰 *valor:* ${brl(p.valor)}`,
+    `📅 *${atraso ? 'venceu em' : 'vencimento'}:* ${quando(p.vencimento, hojeYmd)}`,
+    `⚠️ *status:* ${atraso ? 'em aberto' : 'pendente'}`,
   ].join('\n');
 }
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];

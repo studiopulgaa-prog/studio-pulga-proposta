@@ -99,6 +99,16 @@ export async function esperarEntrega(r, { min = 1200, max = 6000 } = {}) {
     if (m && ['delivered', 'read', 'failed'].includes(m.status) && Date.now() - t0 >= min) return;
   }
 }
+// status dos modelos na Meta (APPROVED, PENDING...), com cache de 10 min: a versão _v2 só é usada depois de aprovada
+let cacheStatus = { em: 0, mapa: null };
+export async function statusModelos() {
+  if (cacheStatus.mapa && Date.now() - cacheStatus.em < 10 * 60000) return cacheStatus.mapa;
+  const r = await listarTemplates().catch(() => ({ ok: false }));
+  const mapa = {}; if (r && r.ok) for (const t of r.lista || []) mapa[t.name] = t.status;
+  cacheStatus = { em: Date.now(), mapa };
+  return mapa;
+}
+export const _limparCacheStatus = () => { cacheStatus = { em: 0, mapa: null }; };
 // texto: passa pelo formatador; acima de ~900 caracteres sai em 2 ou 3 mensagens, quebradas por blocos
 export async function texto(para, corpo, op = {}) {
   if (op && EQUIPE.has(op.origem)) return enviar(para, 'text', { body: corta(corpo, 4000), preview_url: true }, op);

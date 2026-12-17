@@ -2,8 +2,8 @@
 // Todo texto que o bot manda (menu, IA, base de respostas, avisos, régua) passa por aqui (em api/_wa.js).
 // Mensagens digitadas pela equipe no admin/app NÃO passam (o texto delas sai como foi escrito).
 
-const LIMITE_NEGRITO = 5;          // no máximo 5 trechos em *negrito* por mensagem
-export const LIMITE_PARTE = 900;   // acima disso, a mensagem é quebrada em 2 ou 3 por blocos
+const LIMITE_NEGRITO = 12;         // rede de segurança: acima de 12 trechos em *negrito*, o resto sai sem negrito (o padrão é 3 a 5)
+export const LIMITE_PARTE = 700;   // acima disso, a mensagem é quebrada em 2 ou 3 por blocos
 const MAX_PARTES = 3;
 
 // texto "bruto" (código pix, linha digitável, link sozinho): não mexe em nada
@@ -54,7 +54,9 @@ export function formatarWA(entrada, { limitarNegrito = true } = {}) {
   const doisPontos = (l) => /:\*?_?$/.test(l);   // "Incluso:" / "*Incluso:*" anuncia a lista logo abaixo
   for (const l of linhas) {
     const ant = out.length ? out[out.length - 1] : null;
-    if (ant !== null && ant !== '' && l !== '' && !doisPontos(ant) && (ehLista(l) !== ehLista(ant) || ehTitulo(ant))) out.push('');
+    // título na 1ª linha: linha em branco depois. Subtítulo no meio (ex.: "📱 *iPhone*"): os passos vêm logo abaixo
+    const primeira = out.length === 1;
+    if (ant !== null && ant !== '' && l !== '' && !doisPontos(ant) && ((ehTitulo(ant) && primeira) || (!ehTitulo(ant) && ehLista(l) !== ehLista(ant)))) out.push('');
     out.push(l);
   }
   t = out.join('\n');

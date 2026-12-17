@@ -87,7 +87,7 @@ export async function rodarAssinaturas({ agora = Date.now(), simularSomente = fa
         if (simularSomente) continue;
         await upd('wa_assinaturas', { envelope_id: env.id }, { alerta_em: agoraIso(), updated_at: agoraIso() });
         await alerta('assinatura', { cliente_id: cli.id, resumo: `${documento} na Clicksign sem assinatura depois de ${MAX_LEMBRETES} lembretes` });
-        await avisarEquipe(`${documento} na Clicksign continua sem assinatura depois de ${MAX_LEMBRETES} lembretes`, cli.nome);
+        await avisarEquipe(`${documento} na Clicksign continua sem assinatura depois de ${MAX_LEMBRETES} lembretes`, cli.nome, { plano: cli.plano });
       }
       continue;
     }

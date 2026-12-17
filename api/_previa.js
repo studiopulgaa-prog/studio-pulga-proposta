@@ -1,8 +1,8 @@
 // api/_previa.js — prévia REAL da formatação nova, só para o número do TESTE_WHATSAPP. Não é uma rota.
-// No WhatsApp do número de teste: "#previa" (bot: menu, plano, base, IA, mensagem longa) ou "#previa regua" (cobranças).
+// No WhatsApp do número de teste: "#previa" (menu, gravação, diária, recesso, stories, atraso, aprovação, hora extra, alerta) ou "#previa regua" (cobranças).
 // Nunca manda para outro número: confere o destino antes de cada envio.
-import { texto, lista, botoes, ehNumeroTeste, esperarEntrega } from './_wa.js';
-import { MENU_CLIENTE, MENU_FINANCEIRO, MENU_PADRAO, TEMPLATES } from './_watextos.js';
+import { texto, lista, ehNumeroTeste, esperarEntrega } from './_wa.js';
+import { MENU_CLIENTE, MENU_GRAVACAO, MENU_PADRAO, TEMPLATES } from './_watextos.js';
 import { KB_FORMATADO as K } from './_kbformatado.js';
 import { mensagensPagamento } from './_pagdados.js';
 
@@ -38,17 +38,14 @@ export async function previa(conv, qual = 'bot') {
     return { ok: true, qual };
   }
   await rotulo('menu principal');
-  await manda(() => lista(tel, { corpo: MENU_PADRAO.saudacao_cliente.replace('{nome}', 'Isaque'), botao: 'ver opções', itens: MENU_CLIENTE }, op));
-  await rotulo('submenu Financeiro');
-  await manda(() => lista(tel, { corpo: MENU_PADRAO.fin_menu, botao: 'ver opções', itens: MENU_FINANCEIRO }, op));
-  await rotulo('resposta de plano (O que inclui)');
-  await manda(() => texto(tel, '*Plano 02* 📸\n\n✅ *Incluso:*\n• Tudo do Plano 01\n• 1 diária mensal de captação de até 3 h\n• 1 postagem no feed por semana\n• Stories diários de até 4 por dia, com acompanhamento e repost\n\n⚠️ *Não incluso:*\n• Análise semanal\n• Drone', op));
-  for (const k of ['prazos', 'horario', 'enviar_material', 'equipe_cliente']) { await rotulo('base de respostas · ' + k); await manda(() => texto(tel, K[k], op)); }
-  await rotulo('resposta da IA (pergunta aberta)');
-  await manda(() => texto(tel, '**Aprovação dos vídeos** ✅\n\n- O feed é aprovado pelo **Trello**: é só comentar "aprovado" no card, em até **48h**\n- Stories podem ser aprovados aqui no WhatsApp\n\n## Prazo\nVídeo e foto ficam prontos em até **7 dias úteis** depois da captação 💫', op));
-  await rotulo('mensagem longa (quebra em 2 ou 3 por blocos)');
-  await manda(() => texto(tel, [K.recesso, K.diaria, K.raio, K.revisoes, K.aprovacao].join('\n\n'), op));
-  await rotulo('botões (3 opções)');
-  await manda(() => botoes(tel, { corpo: MENU_PADRAO.plano_menu, itens: [{ id: 'p_inclui', titulo: '📋 O que inclui' }, { id: 'p_entregas', titulo: '📦 Minhas entregas' }, { id: 'p_duvida', titulo: '💬 Outra dúvida' }] }, op));
+  await manda(() => lista(tel, { corpo: MENU_PADRAO.saudacao_cliente.replace('{nome}', 'isaque'), botao: 'ver opções', itens: MENU_CLIENTE }, op));
+  await rotulo('abertura da gravação (menu Gravação)');
+  await manda(() => lista(tel, { corpo: MENU_PADRAO.grav_menu, botao: 'ver opções', itens: MENU_GRAVACAO }, op));
+  for (const k of ['diaria', 'recesso', 'stories', 'atraso_pagamento', 'aprovacao']) { await rotulo('base de respostas · ' + k); await manda(() => texto(tel, K[k], op)); }
+  await rotulo('pergunta "quanto custa a hora extra?" (sem valor; a equipe confirma)');
+  await manda(() => texto(tel, MENU_PADRAO.hora_extra, op));
+  await rotulo('alerta para a equipe (alerta_equipe_v2, quando a Meta aprovar)');
+  const t = TEMPLATES.find((x) => x.name === 'alerta_equipe_v2');
+  await manda(() => texto(tel, preenche(t.texto, ['Exemplo Arquitetura', 'quer saber o valor da hora adicional da diária', 'Plano 02', 'qui, 17/12, até 18h']), op));
   return { ok: true, qual };
 }

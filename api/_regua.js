@@ -5,7 +5,7 @@
 // com textos próprios. NUNCA fala em pausa dos serviços de marketing e NUNCA pausa o cliente.
 // Destinatário: 1 por cliente (wa_contatos.recebe_cobranca; sem marcação, o 1º responsável cadastrado).
 import { get, um, ins, upd, agoraIso, alerta } from './_wadb.js';
-import { template, ativo as waAtivo, listarTemplates, esperarEntrega } from './_wa.js';
+import { template, ativo as waAtivo, esperarEntrega, statusModelos } from './_wa.js';
 import { abertosEntre, abertosDoCliente, pagamento, asaasConfigurado, brl, dataBR } from './_asaas.js';
 import { avisarEquipe } from './_atendimento.js';
 import { TEMPLATES, FATURA_BASE } from './_watextos.js';
@@ -75,15 +75,7 @@ export function varsDe(etapa, { nome, p, cli, tipo = 'mensalidade' }) {
   }
 }
 // ---- versão _v2 (formatação nova): só depois que a Meta aprovar o modelo; até lá, a versão atual
-let cacheStatus = { em: 0, mapa: null };
-export async function statusModelos() {
-  if (cacheStatus.mapa && Date.now() - cacheStatus.em < 10 * 60000) return cacheStatus.mapa;
-  const r = await listarTemplates().catch(() => ({ ok: false }));
-  const mapa = {}; if (r && r.ok) for (const t of r.lista || []) mapa[t.name] = t.status;
-  cacheStatus = { em: Date.now(), mapa };
-  return mapa;
-}
-export const _limparCacheStatus = () => { cacheStatus = { em: 0, mapa: null }; };
+export { statusModelos, _limparCacheStatus } from './_wa.js';
 const capital = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 // variáveis da versão _v2 de cada modelo (null se não houver _v2)
 export function varsV2(nomeV1, { nome, p, cli, hoje, pagoEm, frase }) {
@@ -190,7 +182,7 @@ export async function rodarRegua({ agora = Date.now(), simularSomente = false } 
         await alerta('d10', { cliente_id: cli.id, resumo: `10 dias de atraso${qual} (${brl(p.valor)}, venc. ${dataBR(p.vencimento)}): régua parou, decisão da equipe` });
         const dest = await destinatarioCobranca(cli.id);
         if (dest) { const conv = await conversaDe(dest.telefone); if (conv) await upd('wa_conversas', { id: conv.id }, { modo: 'humano', humano_desde: agoraIso(), humano_ate: new Date(Date.now() + 7 * DIA).toISOString() }); }
-        await avisarEquipe(`10 dias de atraso${qual}: ${brl(p.valor)} vencido em ${dataBR(p.vencimento)}. a régua parou`, cli.nome);
+        await avisarEquipe(`10 dias de atraso${qual}: ${brl(p.valor)} vencido em ${dataBR(p.vencimento)}. a régua parou`, cli.nome, { plano: cli.plano });
         continue;
       }
       if (e.etapa === 'D+60_alerta') {
@@ -202,14 +194,14 @@ export async function rodarRegua({ agora = Date.now(), simularSomente = false } 
         if (!cli.pausa_automatica) { await alerta('pausa', { cliente_id: cli.id, resumo: 'atraso de 6 dias; pausa automática desligada para este cliente (nada foi enviado)' }); await upd('wa_regua_envios', { id: reserva.id }, { detalhe: 'pausa_automatica_off' }); continue; }
         await upd('wa_clientes', { id: cli.id }, { status: 'pausado', pausado_por_regua: true, updated_at: agoraIso() });
         await alerta('pausa', { cliente_id: cli.id, resumo: `serviços pausados por atraso (${brl(p.valor)}, venc. ${dataBR(p.vencimento)})` });
-        await avisarEquipe(`serviços PAUSADOS por atraso: ${brl(p.valor)} vencido em ${dataBR(p.vencimento)}`, cli.nome);
+        await avisarEquipe(`serviços PAUSADOS por atraso: ${brl(p.valor)} vencido em ${dataBR(p.vencimento)}`, cli.nome, { plano: cli.plano });
       }
       const [tpl, vars] = varsDe(e.etapa, { nome: '', p, cli, tipo });
       if (!tpl) { await upd('wa_regua_envios', { id: reserva.id }, { detalhe: 'sem_texto_' + tipo }); continue; }
       const env = await mandarTemplate(cli, tpl, vars, { p, hoje });
       if (!env.n) {
         await upd('wa_regua_envios', { id: reserva.id }, { detalhe: 'sem_responsavel_verificado' });
-        if (['D+5', 'D+6_pausa'].includes(e.etapa)) await avisarEquipe(`etapa ${e.etapa} da cobrança sem WhatsApp de responsável verificado (só o e-mail do Asaas foi)`, cli.nome);
+        if (['D+5', 'D+6_pausa'].includes(e.etapa)) await avisarEquipe(`etapa ${e.etapa} da cobrança sem WhatsApp de responsável verificado (só o e-mail do Asaas foi)`, cli.nome, { plano: cli.plano });
       } else await upd('wa_regua_envios', { id: reserva.id }, { detalhe: env.resultados.map((x) => (x.ok ? (x.simulado ? 'simulado' : 'ok') : 'erro')).join(',') });
     } catch (err) {
       console.error('regua', e.etapa, err && err.message);
@@ -241,7 +233,7 @@ export async function eventoAsaas(ev) {
       if (!aindaAtrasado) {
         await upd('wa_clientes', { id: cli.id }, { status: 'ativo', pausado_por_regua: false, updated_at: agoraIso() });
         voltou = true;
-        await avisarEquipe(`pagamento recebido: serviços reativados (${brl(p.value)})`, cli.nome);
+        await avisarEquipe(`pagamento recebido: serviços reativados (${brl(p.value)})`, cli.nome, { plano: cli.plano });
       }
     }
     const envios = await get('wa_regua_envios', { asaas_payment_id: p.id }, null, 20);

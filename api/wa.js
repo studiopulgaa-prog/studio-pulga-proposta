@@ -563,12 +563,14 @@ async function admin(req, res, b) {
 // (campos "a confirmar" saem vazios; observações e fontes internas não saem)
 const COMO_SECOES = ['diaria', 'remarcar_diaria', 'diaria_adicional', 'raio', 'prazos', 'revisoes', 'aprovacao', 'enviar_material', 'recesso', 'feriados', 'horario'];
 const COMO_CAMPOS = ['diarias_mes', 'horas_por_diaria', 'posts_feed_semana', 'stories', 'design', 'artes_tematicas', 'drone', 'analise_semanal', 'reuniao_mensal', 'revisoes_por_material'];
+// a base está no formato do WhatsApp (*negrito*, _itálico_): na página sai o texto limpo, sem os asteriscos
+const textoSite = (t) => String(t || '').replace(/(^|[\s(])\*([^*\n]+?)\*(?=$|[\s.,!?:;)👇])/gmu, '$1$2').replace(/(^|[\s(])_([^_\n]+?)_(?=$|[\s.,!?:;)])/gmu, '$1$2');
 async function comoTrabalhar(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ ok: false });
   const secoes = {};
   try {
     const L = (await KB.kbTodas()).lista || [];
-    for (const k of L) if (k.chave && COMO_SECOES.includes(k.chave) && k.ativo !== false && !(Array.isArray(k.planos) && k.planos.length)) secoes[k.chave] = { tema: k.tema, resposta: k.resposta };
+    for (const k of L) if (k.chave && COMO_SECOES.includes(k.chave) && k.ativo !== false && !(Array.isArray(k.planos) && k.planos.length)) secoes[k.chave] = { tema: k.tema, resposta: textoSite(k.resposta) };
   } catch (e) { /* sem a base: a página mostra o contato */ }
   let planos = [];
   try {
