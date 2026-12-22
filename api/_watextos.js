@@ -87,6 +87,15 @@ export const MENU_PADRAO = {
   material_fim: 'anotado, obrigada! 🫂 se lembrar do resto, é só mandar aqui.',
   midia_nao_verificado: 'recebi! 💫 pra eu guardar seus arquivos certinho, preciso confirmar seu cadastro primeiro: toca em "Já sou cliente" e me manda o CPF ou CNPJ do contrato 🫂',
   boas_vindas_como: 'aqui tá como a gente trabalha (diária, prazos, revisões, aprovação, envio de material e recesso) 💫 {link}',
+  // "já paguei" (só com JA_PAGUEI_ATIVO ligada). Quem decide se está pago é só o Asaas.
+  japaguei_botao: 'depois de pagar, é só tocar aqui que eu confiro 💌',
+  japaguei_pago: 'recebi aqui, tudo certinho 💌\n\n💰 *valor:* {valor}\n📅 *pago em:* {data}',
+  japaguei_pago_outra: 'ainda tem outra cobrança em aberto no seu cadastro. se precisar dos dados, é só tocar em Financeiro no menu 💫',
+  japaguei_nao_pago: 'ainda não identifiquei o pagamento aqui. pix costuma cair na hora e boleto pode levar até 1 dia útil. se quiser, me manda o comprovante por aqui que eu aviso a equipe 💌',
+  japaguei_comprovante: 'recebi o comprovante, a equipe vai conferir 💌',
+  japaguei_sem_aberto: 'não encontrei nenhuma cobrança em aberto no seu cadastro. vou pedir pra equipe conferir 💌',
+  japaguei_falha: 'não consegui conferir agora. a equipe vai olhar e te responde 💌',
+  japaguei_outro: 'obrigada por avisar! vou passar pra equipe conferir 💌',
 };
 
 export const MENU_CLIENTE = [

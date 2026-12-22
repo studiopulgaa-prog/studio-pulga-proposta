@@ -1040,7 +1040,10 @@ window.spDoc = window.spDoc || (function () {
     'tem drone no meu plano?', 'quero um post extra essa semana', 'como aprovo o post?', 'como funciona o trello?', 'como mando os vídeos pra vocês?',
     'vocês me mandam os arquivos brutos?', 'vocês fazem tráfego pago?', 'como configuro a câmera do iphone?', 'e no android, como deixo em 4k?', 'meu vídeo ficou embaçado',
     'qual a melhor luz pra gravar?', 'o som ficou com eco', 'o vídeo ficou tremido', 'me manda a segunda via do boleto', 'meu pagamento atrasou, tem multa?',
-    'quero cancelar o contrato', 'vocês garantem seguidores?', 'chegou um aviso de login no instagram', 'sou da equipe, o que posso pedir?', 'quero falar com alguém da equipe'];
+    'quero cancelar o contrato', 'vocês garantem seguidores?', 'chegou um aviso de login no instagram', 'sou da equipe, o que posso pedir?', 'quero falar com alguém da equipe',
+    // "já paguei" (simulação com cenário pronto; não consulta o Asaas nem envia nada)
+    '[cenário: pago] já paguei', '[cenário: nao_pago] já fiz o pix', '[cenário: comprovante] (enviou a foto do comprovante)', '[cenário: desconhecido] paguei o boleto',
+    '[cenário: sem_cobranca] já efetuei o pagamento', '[cenário: falha_asaas] mandei o comprovante'];
   var TB = {res: []};
   function testarBot(w) {
     var hd = E('div', 'sec-hd'); hd.appendChild(E('h2', 'sec', 'Testar o bot')); hd.appendChild(E('span')); w.appendChild(hd);

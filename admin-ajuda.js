@@ -385,6 +385,7 @@
         {t: 'Testar o bot', passos: [
           'Em **Testar o bot**, escolha o **Perfil** (Responsável, Equipe do cliente ou Visitante) e o **Plano**. Em **Cliente**, dá para escolher um cliente real: o teste usa o plano, as exceções e os dados da ficha dele, sem enviar nada. Em **Simular data**, escolha dia e hora para testar recesso, feriado ou fora do horário.',
           '**Rodar as 30 perguntas** testa uma bateria pronta; **Perguntar** testa a **Pergunta livre**. É simulação: nada é enviado no WhatsApp e nenhuma conversa é criada.',
+          'A bateria termina com 6 casos do **Já paguei** (cobrança paga, não paga, comprovante, número desconhecido, sem cobrança em aberto e falha do Asaas). Esses casos não consultam o Asaas. Com a variável JA_PAGUEI_ATIVO ligada, escrever "já paguei" na **Pergunta livre** com um **Cliente** escolhido consulta a cobrança real no Asaas, só para ler.',
           'A tabela mostra **Pergunta**, **Resposta** e **Origem** (**Base**, **IA** ou **Menu**), com o tema da base usado embaixo da resposta. Com a IA ligada, cada pergunta usa a IA de verdade e conta no limite do mês.',
           '**Exportar** baixa a tabela (CSV, abre no Excel).']},
         {t: 'IA (Claude)', passos: [

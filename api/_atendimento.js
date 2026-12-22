@@ -11,7 +11,7 @@ import { diasUteisDesde } from './_assinaturas.js';
 import { enviarEmail, emailValido, esc } from './_resend.js';
 import { responderIA, iaLigada, iaConfig, limparSaida, pedeHumano } from './_waia.js';
 import { kbAtiva, kbPorChave, kbParaIA, excecoesDe, buscarKb } from './_kb.js';
-import { abertosDoCliente, pixCopiaCola, notaFiscal, ultimosPagos, pagamento as pagamentoAsaas, brl, dataBR, asaasConfigurado } from './_asaas.js';
+import { abertosDoCliente, pixCopiaCola, notaFiscal, ultimosPagos, pagamento as pagamentoAsaas, brl, dataBR, asaasConfigurado, estaPago } from './_asaas.js';
 import { enviarDadosPagamento, resumoCobranca } from './_pagdados.js';
 import { pushMensagem, notificar, previaSegura } from './_push.js';
 import { planoDoCliente, NOMES as NOMES_PLANO } from './_planos.js';
@@ -300,6 +300,7 @@ async function financeiro(conv, cli, contato) {
   for (const p of L) await diz(conv, resumoCobranca(p, hojeYmd), 'menu');
   if (L.length > 1) await diz(conv, `os dados para pagamento abaixo são da cobrança de *${brl(L[0].valor)}* (vencimento *${dataBR(L[0].vencimento)}*) 👇`, 'menu');
   await enviarDadosPagamento(conv.telefone, L[0], op(conv, 'menu'));
+  if (jaPagueiAtivo()) return botaoJaPaguei(conv, L[0].id, '\n\n_desconto, parcelamento ou mudar o vencimento é com a equipe, é só pedir_ 🫂');
   return diz(conv, 'se já pagou, me manda o comprovante por aqui.\n\n_desconto, parcelamento ou mudar o vencimento é com a equipe, é só pedir_ 🫂');
 }
 // submenu do Financeiro: 2ª via, Pix, vencimento
@@ -314,7 +315,10 @@ async function pixFinanceiro(conv, cli, contato) {
   const pix = await pixCopiaCola(r.lista[0].id);
   if (!pix) return financeiro(conv, cli, contato);
   await diz(conv, `🔑 *pix copia e cola*\n\n💰 *valor:* ${brl(r.lista[0].valor)}\n📅 *vencimento:* ${dataBR(r.lista[0].vencimento)}\n\no código vem na próxima mensagem, sozinho, pra você tocar e copiar 👇`, 'menu');
-  return diz(conv, pix);
+  const rp = await diz(conv, pix);
+  if (!jaPagueiAtivo()) return rp;
+  await aguardarEntrega(rp);
+  return botaoJaPaguei(conv, r.lista[0].id);
 }
 // "Pix e boleto" tocado num modelo de cobrança: confere que a cobrança é deste cliente e manda os dados separados
 async function dadosDaCobranca(conv, cli, contato, id) {
@@ -325,8 +329,91 @@ async function dadosDaCobranca(conv, cli, contato, id) {
   if (!['PENDING', 'OVERDUE'].includes(r.p.status)) return diz(conv, '✅ *tudo certo!*\n\nessa cobrança já consta como paga por aqui 💫');
   const env = await enviarDadosPagamento(conv.telefone, r.p, op(conv, 'menu'));
   if (!env.n) return financeiro(conv, cli, contato);
+  if (jaPagueiAtivo()) return botaoJaPaguei(conv, r.p.id);
   return diz(conv, 'se já pagou, me manda o comprovante por aqui 💌');
 }
+// ---------- "já paguei" (flag JA_PAGUEI_ATIVO, padrão desligada). Asaas SÓ LEITURA: quem decide se está pago é o Asaas.
+// A régua só olha cobranças em aberto no Asaas (PENDING/OVERDUE): quando o Asaas dá baixa, ela para sozinha.
+// Comprovante NÃO para a régua: só avisa a equipe.
+export const jaPagueiAtivo = () => /^(1|true|sim|on|ligad[oa])$/i.test(String(process.env.JA_PAGUEI_ATIVO || '').trim());
+export const JA_PAGUEI = /(\bj[aá]\s+(paguei|quitei|transferi)\b|^\s*paguei\b|\bpaguei\s+(o|a|os|as|hoje|agora|ontem|j[aá])\b|\b(fiz|efetuei|realizei|mandei|enviei)\s+(o\s+|a\s+|um\s+|uma\s+)?(pagamento|pix|transfer[eê]ncia|dep[oó]sito)\b|\b(mandei|enviei|segue|t[aá] aqui|anexei)\s+(o\s+)?comprovante\b|\bpagamento\s+(feito|efetuado|realizado)\b|\bpix\s+(feito|enviado|pago|realizado)\b)/i;
+const JA_PAGUEI_NAO = /\bn[aã]o\s+(paguei|fiz|efetuei|realizei|consegui|mandei|enviei|quitei)\b/i;
+export const pareceJaPaguei = (t) => !!t && JA_PAGUEI.test(t) && !JA_PAGUEI_NAO.test(t) && !/\?\s*$/.test(String(t).trim()) && String(t).length <= 300;
+const JANELA_COMPROVANTE = 48 * H;
+async function botaoJaPaguei(conv, id, extra = '') {
+  const idOk = id && /^[A-Za-z0-9_-]{3,60}$/.test(id);
+  return botoes(conv.telefone, { corpo: (await txt('japaguei_botao')) + extra, itens: [{ id: idOk ? 'jpago:' + id : 'f_japaguei', titulo: 'Já paguei' }] }, op(conv, 'menu'));
+}
+// confere no Asaas (só leitura). Devolve { res: pago | nao_pago | sem_aberto | falha, p, outraAberta }
+export async function conferirPagamento(cli, id) {
+  if (!asaasConfigurado() || !cli || !cli.asaas_customer_id) return { res: 'falha', motivo: 'Asaas não vinculado a este cliente' };
+  if (id && /^[A-Za-z0-9_-]{3,60}$/.test(id)) {
+    const r = await pagamentoAsaas(id);
+    if (!r.ok) return { res: 'falha', motivo: 'falha ao consultar o Asaas' };
+    if (r.p && r.p.cliente === cli.asaas_customer_id) {
+      if (estaPago(r.p)) return { res: 'pago', p: r.p };
+      if (['PENDING', 'OVERDUE'].includes(r.p.status)) return { res: 'nao_pago', p: r.p };
+    }
+  }
+  const ab = await abertosDoCliente(cli.asaas_customer_id);
+  if (!ab.ok) return { res: 'falha', motivo: 'falha ao consultar o Asaas' };
+  const desde = new Date(agoraMs() - 3 * 24 * H).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const recente = (await ultimosPagos(cli.asaas_customer_id, 3)).filter((p) => p.pago_em && String(p.pago_em).slice(0, 10) >= desde)[0];
+  if (recente) return { res: 'pago', p: recente, outraAberta: ab.lista.length > 0 };
+  if (ab.lista.length) return { res: 'nao_pago', p: ab.lista[0] };
+  return { res: 'sem_aberto' };
+}
+async function textoJaPaguei(c) {
+  if (c.res === 'pago') return (await txt('japaguei_pago', { valor: brl(c.p.valor), data: dataBR(c.p.pago_em || c.p.vencimento) })) + (c.outraAberta ? '\n\n' + (await txt('japaguei_pago_outra')) : '');
+  if (c.res === 'nao_pago') return txt('japaguei_nao_pago');
+  if (c.res === 'sem_aberto') return txt('japaguei_sem_aberto');
+  return txt('japaguei_falha');
+}
+// histórico do atendimento: comentário interno na conversa (nunca vai para o cliente; sem link)
+async function registrarJaPaguei(conv, texto) {
+  try { await ins('wa_mensagens', { conversa_id: conv.id, telefone: conv.telefone, direcao: 'out', origem: 'sistema', tipo: 'nota', conteudo: { texto: String(texto).slice(0, 400) }, interno: true, status: 'interno', simulado: true }); }
+  catch (err) { console.error('ja paguei historico', err && err.message); }
+}
+async function jaPaguei(conv, cli, contato, id, via) {
+  // outro número (equipe do cliente): resposta neutra, sem valor nem cobrança, e a equipe confere
+  if (!contato || contato.perfil !== 'responsavel') {
+    await diz(conv, await txt('japaguei_outro'));
+    await registrarJaPaguei(conv, `💳 "já paguei" (${via}) de um número sem acesso ao financeiro · encaminhado para a equipe`);
+    return handoff(conv, { motivo: 'avisou que pagou (número sem acesso ao financeiro): a equipe confere', cliente: cli, silencioso: true });
+  }
+  const c = await conferirPagamento(cli, id);
+  const cob = c.p ? `cobrança ${c.p.id} · ${brl(c.p.valor)}` : 'sem cobrança identificada';
+  const RES = { pago: 'pago', nao_pago: 'não pago', sem_aberto: 'sem cobrança em aberto', falha: 'não consegui conferir no Asaas' };
+  await registrarJaPaguei(conv, `💳 "já paguei" (${via}) · ${cob} · resultado: ${RES[c.res]}`);
+  const est = (await um('wa_conversas', { id: conv.id }).catch(() => null) || conv).estado_fluxo || {};
+  if (c.res === 'nao_pago') await salvarEstado(conv, { ...est, ja_paguei: { id: c.p.id, valor: c.p.valor, ate: agoraMs() + JANELA_COMPROVANTE } });
+  else if (est.ja_paguei) { const { ja_paguei, ...resto } = est; await salvarEstado(conv, resto); }
+  await diz(conv, await textoJaPaguei(c));
+  if (c.res === 'sem_aberto') return handoff(conv, { motivo: `${cli.nome}: avisou que pagou, mas não há cobrança em aberto no Asaas. conferir`, cliente: cli, silencioso: true });
+  if (c.res === 'falha') return handoff(conv, { motivo: `${cli.nome}: avisou que pagou e não consegui conferir no Asaas (${c.motivo}). conferir`, cliente: cli, silencioso: true });
+  return null;
+}
+// comprovante (imagem ou PDF) até 48 h depois do "ainda não identifiquei": avisa a equipe. A régua continua.
+// Também vale arquivo com legenda "segue o comprovante", "paguei" etc. sem o "já paguei" antes (aí confere primeiro).
+async function comprovanteJaPaguei(conv, cli, contato, estado) {
+  let jp = estado.ja_paguei && estado.ja_paguei.ate > agoraMs() ? estado.ja_paguei : null;
+  if (!jp) {
+    const c = await conferirPagamento(cli, null);
+    if (c.res === 'pago') {
+      await registrarJaPaguei(conv, `💳 comprovante enviado · cobrança ${c.p.id} · ${brl(c.p.valor)} · resultado: pago`);
+      return diz(conv, await textoJaPaguei(c));
+    }
+    jp = { id: c.p ? c.p.id : null, valor: c.p ? c.p.valor : null, ate: agoraMs() + JANELA_COMPROVANTE };
+  }
+  if (jp.comprovante_em && agoraMs() - jp.comprovante_em < 10 * 60000) return null;   // vários arquivos seguidos: um aviso só
+  await salvarEstado(conv, { ...estado, ja_paguei: { ...jp, comprovante_em: agoraMs() } });
+  const cob = jp.id ? `cobrança ${jp.id} · ${brl(jp.valor)}` : 'sem cobrança em aberto identificada';
+  await registrarJaPaguei(conv, `💳 comprovante enviado · ${cob} · a régua continua até a baixa no Asaas`);
+  await diz(conv, await txt('japaguei_comprovante'));
+  return handoff(conv, { motivo: `comprovante de pagamento · ${cli.nome} · ${cob}. conferir no Asaas (a régua continua até a baixa)`, cliente: cli, silencioso: true });
+}
+const comprovanteAtivo = (estado, e) => jaPagueiAtivo() && e && e.info && ['image', 'document'].includes(e.tipo)
+  && ((estado && estado.ja_paguei && estado.ja_paguei.ate > agoraMs()) || pareceJaPaguei(e.texto) || /comprovante/i.test(e.texto || ''));
 async function notaFiscalMenu(conv, cli, contato) {
   if (!contato || contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
   if (!asaasConfigurado() || !cli.asaas_customer_id) { await diz(conv, 'vou pedir pra equipe te mandar a nota certinho 💌'); return handoff(conv, { motivo: 'pediu a nota fiscal (Asaas não vinculado a este cliente)', cliente: cli, silencioso: true }); }
@@ -771,7 +858,8 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
 
   // material (foto, vídeo, documento) de número VERIFICADO vai para o Drive do cliente, mesmo com a equipe atendendo.
   // Número não verificado: não salva nada (o fluxo de visitante pede a verificação por CNPJ).
-  if (e.info && contato && contato.ativo && contato.cliente_id && contato.verificado_em && Date.parse(contato.verificado_em) >= Date.now() - REVALIDAR_DIAS * 24 * H) {
+  // comprovante de pagamento (depois do "já paguei") não vai para a pasta de material
+  if (e.info && !comprovanteAtivo(estado, e) && contato && contato.ativo && contato.cliente_id && contato.verificado_em && Date.parse(contato.verificado_em) >= Date.now() - REVALIDAR_DIAS * 24 * H) {
     const cliM = await um('wa_clientes', { id: contato.cliente_id });
     if (cliM && !['encerrado', 'rascunho'].includes(cliM.status) && cliM.rascunho !== true) {
       try {
@@ -830,6 +918,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     }
     if (e.id === 'v_cliente' || /\b(sou cliente|ja sou cliente|já sou cliente)\b/i.test(t)) return pedirCnpj(conv, estado);
     if (e.id === 'v_equipe' || pedeHumano(t)) return handoff(conv, { motivo: 'visitante pediu para falar com a equipe' + (t ? ': "' + t.slice(0, 80) + '"' : ''), cliente: null });
+    if (jaPagueiAtivo() && !e.id && pareceJaPaguei(t)) { await diz(conv, await txt('japaguei_outro')); return handoff(conv, { motivo: 'número não confirmado avisou que pagou: a equipe confere', cliente: null, silencioso: true }); }
     if (cnpjValido(t)) return receberCnpj(conv, { ...estado, passo: 'cnpj' }, t);
     if (e.audio) return diz(conv, await txt('audio'));
     if (e.midia && e.tipo !== 'sticker') { await diz(conv, await txt('midia_nao_verificado')); return menuVisitante(conv); }
@@ -858,7 +947,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
 }
 // toque no menu (lista/botão) com a conversa "com a equipe" depois de um chamado automático: o bot responde,
 // desde que a equipe ainda não tenha falado nessa conversa e ela não tenha sido assumida no admin (sem prazo)
-const MENU_IDS = /^((m|f|g|c|p|e|r|d|k|o)_[a-z0-9_]+|pgdados:[A-Za-z0-9_-]+)$/;
+const MENU_IDS = /^((m|f|g|c|p|e|r|d|k|o)_[a-z0-9_]+|(pgdados|jpago):[A-Za-z0-9_-]+)$/;
 async function menuLiberado(conv, e) {
   if (!e || !e.id || !MENU_IDS.test(e.id) || !conv.humano_ate) return false;
   const L = (await get('wa_mensagens', { conversa_id: conv.id, direcao: 'out', 'created_at>=': conv.humano_desde || conv.humano_ate }, null, 50)) || [];
@@ -907,6 +996,7 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
   const nome = primeiro(contato.nome || cli.nome_contato || '');
   const hoje = diaBR();
   if (e.tipo === 'sticker') return null;
+  if (comprovanteAtivo(estado, e) && contato.perfil === 'responsavel') return comprovanteJaPaguei(conv, cli, contato, estado);
   if (e.info) return respostaMaterial(conv, cli, e, estado);
   if (e.audio) {   // cliente verificado mandou áudio: responde e avisa a equipe (no máximo 1 alerta a cada 30 min por conversa)
     if (!(estado.audio_alerta && Date.now() - estado.audio_alerta < 30 * 60000)) {
@@ -923,6 +1013,12 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
   if (/^menu$/i.test(t)) return menuCliente(conv, nome);
   // botão "Pix e boleto" dos modelos de cobrança: manda os dados daquela cobrança em mensagens separadas
   if (/^pgdados:/.test(e.id || '')) return dadosDaCobranca(conv, cli, contato, e.id.slice(8));
+  // "já paguei": botão depois do Pix/boleto ou texto livre (só com JA_PAGUEI_ATIVO ligada)
+  if (jaPagueiAtivo()) {
+    if (/^jpago:/.test(e.id || '')) return jaPaguei(conv, cli, contato, e.id.slice(6), 'botão');
+    if (e.id === 'f_japaguei') return jaPaguei(conv, cli, contato, null, 'botão');
+    if (!e.id && pareceJaPaguei(t)) return jaPaguei(conv, cli, contato, null, 'texto');
+  }
 
   switch (e.id) {
     case 'm_plano': return submenu(conv, 'plano_menu', MENU_PLANO);
@@ -997,6 +1093,33 @@ export async function processarEco(eco) {
 }
 
 // ---------- Ajustes › Testar o bot: SIMULAÇÃO (nada é enviado nem gravado na conversa) ----------
+// simulação do "já paguei" (nada é enviado nem gravado). Sem cenário e com cliente real: consulta o Asaas (só leitura).
+const EX_COB = { id: 'pay_exemplo', valor: 2990, vencimento: '2027-01-10' };
+async function simJaPaguei(t, cenario, { perfil, cliente }) {
+  const flag = jaPagueiAtivo() ? '' : ' · JA_PAGUEI_ATIVO desligada: no WhatsApp o bot ainda responde como antes';
+  const hoje = new Date(agoraMs()).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const out = (resposta, detalhe) => ({ resposta, origem: 'menu', detalhe: 'já paguei: ' + detalhe + flag });
+  if (cenario === 'desconhecido' || perfil !== 'responsavel') return out(await txt('japaguei_outro'), 'número sem acesso ao financeiro → resposta neutra (sem valor nem cobrança) + equipe com alerta');
+  if (cenario === 'comprovante') return out(await txt('japaguei_comprovante'), 'comprovante (imagem/PDF) → alerta para a equipe com cliente, cobrança e valor; a régua CONTINUA até a baixa no Asaas');
+  let c;
+  if (cenario === 'pago') c = { res: 'pago', p: { ...EX_COB, pago_em: hoje } };
+  else if (cenario === 'nao_pago') c = { res: 'nao_pago', p: EX_COB };
+  else if (cenario === 'sem_cobranca' || cenario === 'sem_aberto') c = { res: 'sem_aberto' };
+  else if (cenario === 'falha_asaas' || cenario === 'falha') c = { res: 'falha', motivo: 'falha ao consultar o Asaas' };
+  else {
+    const cli = cliente ? await um('wa_clientes', { id: cliente }) : null;
+    if (!cli) c = { res: 'nao_pago', p: EX_COB };
+    else c = await conferirPagamento(cli, null);   // ficha real: só leitura no Asaas
+  }
+  const D = {
+    pago: 'Asaas: paga/confirmada → confirma com valor e data; a régua para sozinha (só olha cobranças em aberto)',
+    nao_pago: 'Asaas: em aberto → "ainda não identifiquei"; a régua CONTINUA; comprovante nas próximas 48 h vai para a equipe',
+    sem_aberto: 'Asaas: nenhuma cobrança em aberto → avisa e passa para a equipe conferir',
+    falha: 'Asaas não respondeu → não inventa: a equipe confere (alerta)',
+  };
+  return out(await textoJaPaguei(c), D[c.res] + (cenario ? ' (cenário de teste)' : cliente ? ' (consulta real, só leitura)' : ' (cobrança de exemplo)'));
+}
+
 // perfil: visitante | equipe | responsavel. plano: v1/p1/p2/p3 (ou vazio = a confirmar).
 // data: simula o relógio (recesso, feriado, fora do horário). cliente: usa a ficha real de um cliente (só leitura).
 // Devolve {resposta, origem, detalhe}.
@@ -1005,8 +1128,12 @@ export async function simularBot(pergunta, { perfil = 'responsavel', plano = 'p2
   return RELOGIO.run({ ms: Number.isFinite(ms) ? ms : null }, () => simular(pergunta, { perfil, plano, cliente }));
 }
 async function simular(pergunta, { perfil, plano, cliente }) {
-  const t = String(pergunta || '').trim().slice(0, 500);
+  let t = String(pergunta || '').trim().slice(0, 500);
   if (!t) return { resposta: '', origem: 'menu', detalhe: 'pergunta vazia' };
+  // "já paguei": casos prontos da bateria ("[cenário: pago] já paguei"), sem consultar nada nem enviar mensagem
+  const mc = /^\[cen[aá]rio:\s*([a-z_ ]+)\]\s*/i.exec(t);
+  if (mc) { t = t.slice(mc[0].length); return simJaPaguei(t, mc[1].trim().toLowerCase().replace(/\s+/g, '_'), { perfil, cliente }); }
+  if (jaPagueiAtivo() && pareceJaPaguei(t)) return simJaPaguei(t, null, { perfil, cliente });
   const menuTxt = (L) => L.map((i) => '• ' + i.titulo).join('\n');
   // fora do horário / recesso: o bot manda o aviso uma vez e continua
   let aviso = '';

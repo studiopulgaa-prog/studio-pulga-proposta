@@ -101,6 +101,10 @@ export async function ultimosPagos(customerId, n = 3) {
   return L.slice(0, n);
 }
 
+// status do Asaas que contam como pago ("já paguei" do bot). Só leitura.
+export const STATUS_PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
+export const estaPago = (p) => !!p && STATUS_PAGO.includes(p.status);
+
 export const brl = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const dataBR = (ymd) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || '')); return m ? `${m[3]}/${m[2]}` : String(ymd || ''); };
 
