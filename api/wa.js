@@ -11,7 +11,7 @@ import * as OS from './_os.js';
 import { get, um, ins, upd, del, contar, agoraIso, config as cfg, salvarConfig, primeiraVez, alerta, mascTel } from './_wadb.js';
 import { assinaturaOk, atualizarStatus, texto, template, listarTemplates, criarTemplate, normTel, ativo as waAtivo, configurado as waConfigurado } from './_wa.js';
 import { processarMensagem, processarEco, cnpjValido, docValido, handoff, horarioTexto, simularBot } from './_atendimento.js';
-import { rodarRegua, eventoAsaas, hojeBR, diasDesde, simularReguaCliente } from './_regua.js';
+import { rodarRegua, eventoAsaas, hojeBR, diasDesde, simularReguaCliente, previaAvisoSite, agendarAvisoSite, cancelarAvisoSite, listarAvisosSite, rodarAvisosSite, rodadaDe, MODELO_SITE } from './_regua.js';
 import { rodarAssinaturas } from './_assinaturas.js';
 import { clientePorCnpj, abertosEntre, asaasConfigurado, brl, dataBR } from './_asaas.js';
 import { iaLigada, usoDoMes, usoPorModelo, MODELO, MODELOS, IA_PADRAO, ROTEADOR_PADRAO, iaConfig, sugerirIA } from './_waia.js';
@@ -83,6 +83,8 @@ async function cronRegua(req, res) {
       // material do suporte que não subiu para o Drive: nova tentativa (até 3 por arquivo; depois, alerta para a equipe)
       try { r.drive = await DR.processarFila({ prazo: inicio + 55000 }); } catch (e) { r.drive = { erro: 'fila indisponível' }; }
       try { r.assinaturas = await rodarAssinaturas({ prazo: inicio + 58000 }); } catch (e) { r.assinaturas = { erro: 'indisponível' }; }
+      // aviso do site agendado no Financeiro (só os que chegaram na hora; confirmados na tela pelo Isaque)
+      try { r.avisos_site = await rodarAvisosSite(); } catch (e) { r.avisos_site = { erro: 'indisponível' }; }
     }
     return res.json(r);
   } catch (e) { console.error('regua', e && e.message); return res.status(500).json({ ok: false, erro: 'erro interno' }); }
@@ -153,7 +155,7 @@ const SO_ISAQUE = new Set(['config', 'config_salvar', 'templates', 'templates_cr
   'cliente_status', 'cliente_salvar', 'contato_salvar', 'contato_acao', 'asaas_buscar', 'clientes', 'financeiro', 'metas_get', 'metas_salvar',
   'planos_regras', 'planos_regras_salvar', 'plano_definir', 'clicksign_buscar', 'cliente_confirmar', 'kb_lista', 'kb_salvar', 'kb_excluir', 'excecoes_salvar', 'contato_promover',
   'cnpj_consultar', 'novo_cliente', 'novo_cliente_rascunho', 'asaas_preparar', 'asaas_criar', 'bot_testar',
-  'cobranca_tipo', 'contato_cobranca', 'regua_simular_cliente', 'assinaturas_simular']);
+  'cobranca_tipo', 'contato_cobranca', 'regua_simular_cliente', 'assinaturas_simular', 'site_aviso_previa', 'site_aviso_agendar', 'site_aviso_cancelar', 'site_avisos', 'templates_status']);
 
 async function admin(req, res, b) {
   const S = await sessao(req);
@@ -536,12 +538,34 @@ async function admin(req, res, b) {
       case 'templates_criar': {
         const r0 = await listarTemplates(); if (!r0.ok) return res.json({ ok: false, erro: r0.erro });
         const existentes = new Set(r0.lista.map((x) => x.name)); const out = [];
+        // nomes: só estes (ex.: os 2 modelos novos do Financeiro); sem nomes, todos os que faltam (como antes)
+        const so = Array.isArray(b.nomes) ? new Set(b.nomes.map((x) => String(x))) : null;
         for (const t of TEMPLATES) {
+          if (so && !so.has(t.name)) continue;
           if (existentes.has(t.name)) { out.push({ name: t.name, ok: true, ja: true }); continue; }
           const r = await criarTemplate(templateParaMeta(t)); out.push({ name: t.name, ok: r.ok, erro: r.ok ? null : r.erro });
         }
         return res.json({ ok: true, resultado: out });
       }
+      // status de aprovação de alguns modelos (Financeiro mostra os 2 modelos novos)
+      case 'templates_status': {
+        const r = await listarTemplates(); const meta = r.ok ? r.lista : [];
+        const nomes = (Array.isArray(b.nomes) ? b.nomes : []).map((x) => String(x)).filter((x) => TEMPLATES.some((t) => t.name === x)).slice(0, 10);
+        return res.json({ ok: true, erro: r.ok ? null : r.erro, lista: nomes.map((n) => { const m = meta.find((x) => x.name === n); return { name: n, status: m ? m.status : 'não criado', motivo: m ? m.rejected_reason : '' }; }) });
+      }
+      // ----- aviso do site pausado: agendado no Financeiro, sempre com confirmação na tela (nada sai sem o modelo aprovado)
+      case 'site_aviso_previa': {
+        const pv = await previaAvisoSite(txt(b.pagamento, 40));
+        if (pv.ok && b.quando) { const ms = Date.parse(b.quando); if (Number.isFinite(ms)) pv.rodada = rodadaDe(ms); }
+        return res.json(pv);
+      }
+      case 'site_aviso_agendar': {
+        if (b.confirmar !== true) return res.json({ ok: false, erro: 'confirme na tela' });
+        const q = typeof b.quando === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(b.quando) ? b.quando + (/[zZ]|[+-]\d{2}:?\d{2}$/.test(b.quando) ? '' : '-03:00') : '';
+        return res.json(await agendarAvisoSite(txt(b.pagamento, 40), q, u));
+      }
+      case 'site_aviso_cancelar': return res.json(UUID.test(String(b.id || '')) ? await cancelarAvisoSite(b.id) : { ok: false, erro: 'id' });
+      case 'site_avisos': return res.json({ ...(await listarAvisosSite()), modelo: MODELO_SITE });
       case 'teste_envio': {
         const tel = normTel(process.env.TESTE_WHATSAPP); if (!tel) return res.json({ ok: false, erro: 'falta a variável TESTE_WHATSAPP' });
         if (!waConfigurado()) return res.json({ ok: false, erro: 'faltam WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID' });

@@ -4,7 +4,8 @@
 // Cobrança de PROJETO (site, entrada, aditivo ou marcada no admin): só D+2, D+5 (desenvolvimento do site pausado), D+10 e D+60,
 // com textos próprios. NUNCA fala em pausa dos serviços de marketing e NUNCA pausa o cliente.
 // Destinatário: 1 por cliente (wa_contatos.recebe_cobranca; sem marcação, o 1º responsável cadastrado).
-import { get, um, ins, upd, agoraIso, alerta } from './_wadb.js';
+import crypto from 'crypto';
+import { get, um, ins, upd, agoraIso, alerta, salvarConfig } from './_wadb.js';
 import { template, ativo as waAtivo, esperarEntrega, statusModelos } from './_wa.js';
 import { abertosEntre, abertosDoCliente, pagamento, asaasConfigurado, brl, dataBR } from './_asaas.js';
 import { avisarEquipe } from './_atendimento.js';
@@ -94,6 +95,12 @@ export function varsV2(nomeV1, { nome, p, cli, hoje, pagoEm, frase }) {
 export const sufixoFatura = (link) => (String(link || '').startsWith(FATURA_BASE) ? String(link).slice(FATURA_BASE.length).split(/[?#]/)[0] : null);
 // escolhe o modelo: _v2 aprovado (e com o link certo) ou o atual
 export async function escolherModelo(nomeV1, ctx) {
+  // _v3 aprovada vem primeiro (mesmas variáveis da _v2, sem a da cláusula); senão segue a lógica da _v2
+  const v3 = TEMPLATES.find((t) => t.v3de === nomeV1);
+  if (v3 && (await statusModelos())[v3.name] === 'APPROVED') {
+    const vars = varsV2(nomeV1, ctx), suf = sufixoFatura(ctx && ctx.p && ctx.p.link);
+    if (vars && suf) return { nome: v3.name, v2: true, v3: true, vars: vars.slice(0, (v3.texto.match(/\{\{\d+\}\}/g) || []).length), botaoUrl: suf, respostaRapida: 'pgdados:' + ctx.p.id, pagamento: true };
+  }
   const v2 = TEMPLATES.find((t) => t.v2de === nomeV1);
   if (!v2) return { nome: nomeV1, v2: false };
   const st = (await statusModelos())[v2.name];
@@ -286,4 +293,87 @@ export async function simularReguaCliente(cli, { lista = null, hoje = hojeBR(), 
     return { id: p.id, descricao: p.descricao || '', valor: brl(p.valor), vencimento: dataBR(p.vencimento), tipo, tipo_origem: marcados[p.id] ? 'marcado no admin' : 'pela descrição', etapas, pago, pago_novo: pagoNovo };
   });
   return { ok: true, cliente: cli.nome, destinatario: d ? { nome: d.nome, final: String(d.telefone).slice(-4), marcado: !!d.recebe_cobranca } : null, cobrancas };
+}
+
+// ================= aviso do SITE pausado (site_pausado_dias) =================
+// NÃO entra na régua. O Isaque agenda pelo Financeiro (data e hora) e confirma na tela. Só sai com o modelo APROVADO na Meta
+// e respeita WHATSAPP_ATIVO (desligado = simulação). Sai na primeira rodada do cron depois da hora escolhida (9h ou 18h, Brasília).
+// Agenda guardada em wa_config (chave avisos_site), sem SQL novo. Asaas só leitura.
+export const MODELO_SITE = 'site_pausado_dias';
+const CHAVE_AVISOS = 'avisos_site';
+const ID_PAG = /^pay_[A-Za-z0-9]+$/;
+async function lerAvisos() { const r = await um('wa_config', { chave: CHAVE_AVISOS }); return Array.isArray(r && r.valor) ? r.valor : []; }
+const salvarAvisos = (L) => salvarConfig(CHAVE_AVISOS, L.slice(-200));
+// rodada do cron em que o aviso sai: 9h ou 18h (Brasília) no dia escolhido, ou 9h do dia seguinte
+export function rodadaDe(ms) {
+  const d = hojeBR(ms), h = Number(new Date(ms).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
+  const m = Number(new Date(ms).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', minute: 'numeric' }));
+  if (h < 9 || (h === 9 && m === 0)) return d + 'T09:00:00-03:00';
+  if (h < 18 || (h === 18 && m === 0)) return d + 'T18:00:00-03:00';
+  return soma(d, 1) + 'T09:00:00-03:00';
+}
+const finalTel = (t) => String(t || '').replace(/\D/g, '').slice(-4);
+export async function previaAvisoSite(id, agora = Date.now()) {
+  if (!ID_PAG.test(String(id || ''))) return { ok: false, erro: 'cobrança inválida' };
+  if (!asaasConfigurado()) return { ok: false, erro: 'falta ASAAS_API_KEY' };
+  const r = await pagamento(id);
+  if (!r.ok) return { ok: false, erro: 'não consegui consultar o Asaas agora' };
+  const p = r.p;
+  if (!['PENDING', 'OVERDUE'].includes(p.status)) return { ok: false, erro: 'esta cobrança não está em aberto no Asaas' };
+  const cli = await um('wa_clientes', { asaas_customer_id: p.cliente });
+  if (!cli) return { ok: false, erro: 'cobrança sem cliente vinculado no Studio OS' };
+  const tipo = tipoCobranca(p, (await tiposMarcados([p.id]))[p.id]);
+  if (tipo !== 'projeto') return { ok: false, erro: 'o aviso do site só vale para cobrança de projeto (site/entrada)' };
+  const dias = diasDesde(p.vencimento, hojeBR(agora));
+  if (dias < 1) return { ok: false, erro: 'esta cobrança ainda não está em atraso' };
+  const d = await destinatarioCobranca(cli.id);
+  const st = (await statusModelos())[MODELO_SITE] || 'não criado';
+  return { ok: true, pagamento: p.id, cliente: { id: cli.id, nome: cli.nome }, valor: brl(p.valor), vencimento: dataBR(p.vencimento), venc_iso: p.vencimento, dias,
+    destinatario: d ? `${d.nome || 'responsável'} (final ${finalTel(d.telefone)})` : null, modelo_status: st, aprovado: st === 'APPROVED', link_ok: !!sufixoFatura(p.link), wa_ativo: waAtivo() };
+}
+export async function agendarAvisoSite(id, quando, u, agora = Date.now()) {
+  const ms = Date.parse(quando);
+  if (!Number.isFinite(ms)) return { ok: false, erro: 'data e hora inválidas' };
+  if (ms < agora - 60000) return { ok: false, erro: 'escolha uma data e hora no futuro' };
+  if (ms > agora + 31 * DIA) return { ok: false, erro: 'agende para no máximo 30 dias' };
+  const pv = await previaAvisoSite(id, agora);
+  if (!pv.ok) return pv;
+  if (!pv.aprovado) return { ok: false, erro: `o modelo ${MODELO_SITE} ainda não está aprovado na Meta (status: ${pv.modelo_status})` };
+  if (!pv.destinatario) return { ok: false, erro: 'o cliente não tem responsável verificado para receber' };
+  if (!pv.link_ok) return { ok: false, erro: 'o link da fatura não está no formato do Asaas (botão Ver fatura)' };
+  const L = await lerAvisos();
+  if (L.some((x) => x.pagamento === id && ['agendado', 'enviando'].includes(x.status))) return { ok: false, erro: 'já existe um aviso agendado para esta cobrança' };
+  const item = { id: crypto.randomUUID(), pagamento: id, cliente_id: pv.cliente.id, cliente: pv.cliente.nome, valor: pv.valor, vencimento: pv.vencimento, quando: new Date(ms).toISOString(), rodada: rodadaDe(ms), status: 'agendado', criado_por: u, criado_em: new Date(agora).toISOString() };
+  L.push(item); await salvarAvisos(L);
+  return { ok: true, aviso: item };
+}
+export async function cancelarAvisoSite(idAviso) {
+  const L = await lerAvisos(); const a = L.find((x) => x.id === idAviso);
+  if (!a || a.status !== 'agendado') return { ok: false, erro: 'aviso não encontrado ou já processado' };
+  a.status = 'cancelado'; a.detalhe = 'cancelado no admin'; await salvarAvisos(L); return { ok: true };
+}
+export async function listarAvisosSite() { return { ok: true, lista: (await lerAvisos()).slice().reverse().slice(0, 50), modelo_status: (await statusModelos())[MODELO_SITE] || 'não criado' }; }
+// roda no cron (9h e 18h): manda os avisos cuja rodada chegou. Confere tudo de novo antes de mandar.
+export async function rodarAvisosSite({ agora = Date.now() } = {}) {
+  const L = await lerAvisos();
+  const vez = L.filter((a) => a.status === 'agendado' && Date.parse(a.rodada) <= agora + 15 * 60000);
+  if (!vez.length) return { ok: true, n: 0 };
+  vez.forEach((a) => { a.status = 'enviando'; }); await salvarAvisos(L);   // trava: não manda duas vezes
+  for (const a of vez) {
+    try {
+      const pv = await previaAvisoSite(a.pagamento, agora);
+      if (!pv.ok) { a.status = 'cancelado'; a.detalhe = pv.erro; continue; }
+      if (!pv.aprovado) { a.status = 'bloqueado'; a.detalhe = 'modelo não aprovado: ' + pv.modelo_status; continue; }
+      const cli = await um('wa_clientes', { id: pv.cliente.id }); const d = await destinatarioCobranca(cli.id);
+      const pr = await pagamento(a.pagamento); const suf = sufixoFatura(pr.ok && pr.p.link);
+      if (!d || !suf) { a.status = 'erro'; a.detalhe = !d ? 'sem responsável verificado' : 'link da fatura fora do padrão'; continue; }
+      const conv = await conversaDe(d.telefone);
+      const nome = primeiroNome(d.nome || cli.nome_contato || cli.nome);
+      const r = await template(d.telefone, MODELO_SITE, [nome, String(pv.dias), pv.valor, pv.vencimento], { origem: 'regua', conversa_id: conv && conv.id, botaoUrl: suf, respostaRapida: 'pgdados:' + a.pagamento });
+      a.status = r && r.ok ? (r.simulado ? 'simulado' : 'enviado') : 'erro'; a.dias = pv.dias; a.enviado_em = new Date(agora).toISOString();
+      if (!(r && r.ok)) a.detalhe = String((r && r.erro) || 'erro').slice(0, 120);
+    } catch (e) { a.status = 'erro'; a.detalhe = String(e && e.message).slice(0, 120); }
+  }
+  await salvarAvisos(L);
+  return { ok: true, n: vez.length, resultados: vez.map((a) => ({ cliente: a.cliente, status: a.status })) };
 }

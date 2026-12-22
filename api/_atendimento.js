@@ -16,6 +16,7 @@ import { enviarDadosPagamento, resumoCobranca } from './_pagdados.js';
 import { pushMensagem, notificar, previaSegura } from './_push.js';
 import { planoDoCliente, NOMES as NOMES_PLANO } from './_planos.js';
 import * as DR from './_drive.js';
+import { TEMPLATES as MODELOS_META } from './_watextos.js';
 import { DICAS_MENU, DICAS_PADRAO, PASSOS_CAMERA, MENU_FINANCEIRO, MENU_GRAVACAO, MENU_COMO, MENU_PLANO, MENU_MATERIAL, MENU_RECESSO, MENU_CAMERA, MENU_PADRAO, MENU_CLIENTE, MENU_VISITANTE, HORARIO_PADRAO, WHATSAPP_COMERCIAL_PADRAO, SITE_STUDIO, COMO_TRABALHAR_URL } from './_watextos.js';
 
 const H = 3600 * 1000;
@@ -1133,6 +1134,15 @@ async function simular(pergunta, { perfil, plano, cliente }) {
   // "já paguei": casos prontos da bateria ("[cenário: pago] já paguei"), sem consultar nada nem enviar mensagem
   const mc = /^\[cen[aá]rio:\s*([a-z_ ]+)\]\s*/i.exec(t);
   if (mc) { t = t.slice(mc[0].length); return simJaPaguei(t, mc[1].trim().toLowerCase().replace(/\s+/g, '_'), { perfil, cliente }); }
+  // modelos novos da Meta: mostra o texto com variáveis de exemplo (nada é enviado)
+  const mm = /^\[modelo:\s*([a-z0-9_]+)\]/i.exec(t);
+  if (mm) {
+    const m = MODELOS_META.find((x) => x.name === mm[1].toLowerCase());
+    if (!m) return { resposta: '', origem: 'erro', detalhe: 'modelo não encontrado: ' + mm[1] };
+    let st = ''; try { st = (await statusModelos())[m.name] || 'não criado'; } catch (e) { st = '?'; }
+    const corpo = m.texto.replace(/\{\{(\d+)\}\}/g, (_, n) => (m.ex[+n - 1] != null ? m.ex[+n - 1] : ''));
+    return { resposta: corpo + (m.pagamento ? '\n\n[botões: Ver fatura · Pix e boleto]' : ''), origem: 'menu', detalhe: 'simulação do modelo ' + m.name + ' com dados de exemplo (nada é enviado) · status na Meta: ' + st + (m.v3de ? ' · a régua só usa depois de aprovado (até lá, o modelo atual)' : m.manual ? ' · só sai pelo Financeiro › Agendar aviso do site' : '') };
+  }
   if (jaPagueiAtivo() && pareceJaPaguei(t)) return simJaPaguei(t, null, { perfil, cliente });
   const menuTxt = (L) => L.map((i) => '• ' + i.titulo).join('\n');
   // fora do horário / recesso: o bot manda o aviso uma vez e continua

@@ -905,16 +905,78 @@ window.spDoc = window.spDoc || (function () {
             hFechar(); wa('regua_pular', {pagamento: c.id}).then(function (x) { msg(x.ok ? 'Régua parada para esta cobrança.' : x.erro, !x.ok); if (x.ok) osFin(); });
           }}]);
         }));
+        if (c.tipo === 'projeto' && c.dias > 0 && c.cliente_id) c6.appendChild(B('os-btn sm', 'Agendar aviso do site', function () { agendarAvisoSite(c); }));
         if (c.status_cliente === 'pausado') c6.appendChild(B('os-btn sm', 'Reativar cliente', function () { wa('cliente_status', {id: c.cliente_id, status: 'ativo'}).then(function (x) { msg(x.ok ? 'Cliente reativado.' : x.erro, !x.ok); if (x.ok) osFin(); }); }));
         r2.appendChild(c6); tb.appendChild(r2);
       });
       w.appendChild(tw);
       w.appendChild(E('p', 'card-sub', '* simulação (com WHATSAPP_ATIVO desligado nada sai para o cliente). Mensalidade: D-3, D0, D+2, D+5 (aviso de pausa), D+6 (pausa), D+10 (equipe). Projeto (site, entrada, aditivo): só D+2, D+5 (desenvolvimento do site pausado) e D+10, sem pausar o cliente. A régua vai só para quem recebe a cobrança (aba Equipe do cliente).'));
     }
+    modelosNovos(w); avisosSiteLista(w);
     var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, 'Histórico de envios da régua')); hd.appendChild(E('span', null, String(r.historico.length))); w.appendChild(hd);
     var H = E('div', 'os-list'); w.appendChild(H);
     if (!r.historico.length) vazio(H, 'Nenhum envio ainda.');
     r.historico.slice(0, 40).forEach(function (e) { H.appendChild(li((e.cliente || 'Cliente') + ' · ' + e.etapa, (e.detalhe || '') + '', rel(e.em), E('span', 'os-b ' + (e.simulado ? '' : 'ok'), e.simulado ? 'Simulação' : 'Enviado'))); });
+  }
+
+  // ---- modelos novos da Meta (aviso de pausa _v3 e aviso do site): status de aprovação + envio só desses 2
+  var MOD_NOVOS = ['aviso_atraso_pausa_v3', 'site_pausado_dias'];
+  var ST_TXT = {APPROVED: 'Aprovado', PENDING: 'Em análise', REJECTED: 'Recusado', PAUSED: 'Pausado', DISABLED: 'Desativado', 'não criado': 'Não enviado'};
+  function modelosNovos(w) {
+    var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, 'Modelos novos na Meta')); hd.appendChild(E('span')); w.appendChild(hd);
+    var c = E('div', 'card'); w.appendChild(c);
+    c.appendChild(E('p', 'card-sub', 'aviso_atraso_pausa_v3: novo texto do aviso de pausa (D+5) da mensalidade. Enquanto não for aprovado, a régua continua com o modelo de hoje. site_pausado_dias: aviso do site pausado, só sai pelo "Agendar aviso do site".'));
+    var L = E('div', 'os-list'); c.appendChild(L); sk(L, 2);
+    wa('templates_status', {nomes: MOD_NOVOS}).then(function (r) {
+      limpa(L); if (!r || !r.ok) return erro(L, (r && r.erro) || 'Não foi possível consultar a Meta.');
+      if (r.erro) L.appendChild(E('p', 'card-sub', 'Meta: ' + r.erro));
+      (r.lista || []).forEach(function (m) { L.appendChild(li(m.name, m.motivo && m.motivo !== 'NONE' ? 'motivo: ' + m.motivo : '', null, E('span', 'os-b ' + (m.status === 'APPROVED' ? 'ok' : m.status === 'REJECTED' ? 'er' : 'al'), ST_TXT[m.status] || m.status))); });
+      var falta = (r.lista || []).filter(function (m) { return m.status === 'não criado'; }).map(function (m) { return m.name; });
+      if (falta.length) c.appendChild(B('os-btn pri', 'Enviar para aprovação na Meta', function () {
+        hModal('Enviar para aprovação?', 'Vai para a Meta só: ' + falta.join(' e ') + '. Nada é enviado a clientes. Os modelos já existentes não mudam.', null, [{t: 'Voltar', f: hFechar}, {t: 'Enviar para aprovação', f: function () {
+          hFechar(); wa('templates_criar', {nomes: falta}).then(function (x) { if (!x.ok) return msg(x.erro || 'erro', true); msg(x.resultado.map(function (y) { return y.name + ': ' + (y.ja ? 'já existia' : y.ok ? 'enviado para aprovação' : 'erro ' + y.erro); }).join(' · ')); osFin(); });
+        }}]);
+      }));
+    });
+  }
+  // ---- aviso do site pausado: agendar (data e hora) com resumo e confirmação na tela
+  var dataHoraBR = function (iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}); };
+  function agendarAvisoSite(c) {
+    var dt;
+    hModal('Agendar aviso do site', c.cliente + ' · ' + c.valor + ' · venceu ' + c.vencimento + '. Escolha a data e a hora. O aviso sai na primeira rodada automática depois disso (9h ou 18h). Para não chegar junto com o aviso de pausa da mensalidade (que sai às 9h), prefira 18h ou outro dia.', function (box) {
+      var l = E('label', 'label', 'Data e hora (Brasília)'); l.htmlFor = 'osAvDt'; box.appendChild(l);
+      dt = E('input', 'inp'); dt.id = 'osAvDt'; dt.type = 'datetime-local'; box.appendChild(dt);
+    }, [{t: 'Voltar', f: hFechar}, {t: 'Ver resumo', f: function () {
+      if (!dt.value) return dt.focus();
+      var quando = dt.value;
+      wa('site_aviso_previa', {pagamento: c.id, quando: quando + ':00-03:00'}).then(function (p) {
+        if (!p.ok) return msg(p.erro || 'erro', true);
+        var linhas = ['Cliente: ' + p.cliente.nome, 'Valor: ' + p.valor, 'Vencimento: ' + p.vencimento, 'Dias de pausa hoje: ' + p.dias + ' (no envio, conta até o dia)', 'Quem recebe: ' + (p.destinatario || 'ninguém (sem responsável verificado)'), 'Sai em: ' + dataHoraBR(p.rodada || quando), 'Modelo site_pausado_dias: ' + (ST_TXT[p.modelo_status] || p.modelo_status), p.wa_ativo ? 'WhatsApp LIGADO: vai para o cliente.' : 'WhatsApp em simulação (WHATSAPP_ATIVO desligado): nada sai para o cliente.'];
+        var pode = p.aprovado && !!p.destinatario && p.link_ok;
+        var refs = hModal('Confirmar o aviso do site?', pode ? 'Confira antes de confirmar.' : 'Não dá para agendar: ' + (!p.aprovado ? 'o modelo ainda não está aprovado na Meta.' : !p.destinatario ? 'o cliente não tem responsável verificado.' : 'o link da fatura não está no formato do Asaas.'), function (box) {
+          linhas.forEach(function (t) { box.appendChild(E('div', 'card-sub', t)); });
+        }, [{t: 'Voltar', f: hFechar}, {t: 'Confirmar agendamento', id: 'ok', f: function (b) {
+          if (!pode) return; b.disabled = true;
+          wa('site_aviso_agendar', {pagamento: c.id, quando: quando, confirmar: true}).then(function (x) { hFechar(); msg(x.ok ? 'Aviso agendado para ' + dataHoraBR(x.aviso.rodada) + '.' : x.erro, !x.ok); if (x.ok) osFin(); });
+        }}]);
+        if (!pode) refs.ok.disabled = true;
+      });
+    }}]);
+  }
+  function avisosSiteLista(w) {
+    var hd = E('div', 'os-blk-hd'); hd.appendChild(E('h2', null, 'Avisos do site agendados')); var n = E('span', null, ''); hd.appendChild(n); w.appendChild(hd);
+    var L = E('div', 'os-list'); w.appendChild(L); sk(L, 1);
+    var STA = {agendado: 'Agendado', enviando: 'Enviando', enviado: 'Enviado', simulado: 'Simulação', cancelado: 'Cancelado', bloqueado: 'Bloqueado', erro: 'Erro'};
+    wa('site_avisos').then(function (r) {
+      limpa(L); if (!r || !r.ok) return erro(L, (r && r.erro) || 'Não foi possível carregar.');
+      n.textContent = String((r.lista || []).filter(function (a) { return a.status === 'agendado'; }).length);
+      if (!(r.lista || []).length) return vazio(L, 'Nenhum aviso agendado. Use "Agendar aviso do site" numa cobrança de projeto em atraso.');
+      r.lista.forEach(function (a) {
+        var row = li(a.cliente + ' · ' + a.valor, 'sai em ' + dataHoraBR(a.rodada) + (a.detalhe ? ' · ' + a.detalhe : '') + (a.dias ? ' · ' + a.dias + ' dias' : ''), null, E('span', 'os-b ' + (a.status === 'enviado' ? 'ok' : ['erro', 'bloqueado'].indexOf(a.status) > -1 ? 'er' : ''), STA[a.status] || a.status));
+        if (a.status === 'agendado') row.appendChild(B('os-btn sm', 'Cancelar', function () { wa('site_aviso_cancelar', {id: a.id}).then(function (x) { msg(x.ok ? 'Aviso cancelado.' : x.erro, !x.ok); if (x.ok) osFin(); }); }));
+        L.appendChild(row);
+      });
+    });
   }
 
   // ================= Ajustes (partes novas) =================
@@ -1043,7 +1105,9 @@ window.spDoc = window.spDoc || (function () {
     'quero cancelar o contrato', 'vocês garantem seguidores?', 'chegou um aviso de login no instagram', 'sou da equipe, o que posso pedir?', 'quero falar com alguém da equipe',
     // "já paguei" (simulação com cenário pronto; não consulta o Asaas nem envia nada)
     '[cenário: pago] já paguei', '[cenário: nao_pago] já fiz o pix', '[cenário: comprovante] (enviou a foto do comprovante)', '[cenário: desconhecido] paguei o boleto',
-    '[cenário: sem_cobranca] já efetuei o pagamento', '[cenário: falha_asaas] mandei o comprovante'];
+    '[cenário: sem_cobranca] já efetuei o pagamento', '[cenário: falha_asaas] mandei o comprovante',
+    // modelos novos da Meta (só mostra o texto, não envia)
+    '[modelo: aviso_atraso_pausa_v3]', '[modelo: site_pausado_dias]'];
   var TB = {res: []};
   function testarBot(w) {
     var hd = E('div', 'sec-hd'); hd.appendChild(E('h2', 'sec', 'Testar o bot')); hd.appendChild(E('span')); w.appendChild(hd);

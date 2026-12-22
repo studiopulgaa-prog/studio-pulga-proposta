@@ -38,7 +38,10 @@ export default async function handler(req, res) {
   // Lixeira do Histórico: apaga de vez o que está lá há mais de 30 dias (nas duas chamadas do dia; nunca na simulação)
   let lixeira = null;
   if (!simular) { try { lixeira = await rpc('adm_lixeira_purgar', {}); } catch (e) { console.error('lixeira', e && e.message); } }
-  if (q.turno === 'noite' && !simular) return res.json({ ok: true, turno: 'noite', enviados: [], lixeira_apagadas: lixeira, aviso: 'sem envios fora das 9h-11h' });
+  // aviso do site pausado agendado no Financeiro (WhatsApp; 9h e 18h). Só os confirmados na tela; respeita WHATSAPP_ATIVO.
+  let avisosSite = null;
+  if (!simular) { try { const R = await import('./_regua.js'); avisosSite = await R.rodarAvisosSite({ agora }); } catch (e) { console.error('avisos site', e && e.message); } }
+  if (q.turno === 'noite' && !simular) return res.json({ ok: true, turno: 'noite', enviados: [], lixeira_apagadas: lixeira, avisos_site: avisosSite, aviso: 'sem envios de e-mail fora das 9h-11h' });
   const ativo = !simular && process.env.SEQUENCIA_ATIVA === '1';
   try {
     const r = await rodar({ agora, rpc, ativo, registrarSimulacao: !simular && !ativo });

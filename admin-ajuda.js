@@ -315,6 +315,11 @@
           '**Simular a régua de hoje**: mostra o que sairia hoje, sem enviar nada.',
           'Na ficha do cliente, aba **Financeiro**: o **Tipo** de cada cobrança em aberto e **Simular régua deste cliente** (quem recebe, o texto atual de cada etapa e o **Texto novo** da versão _v2 com as mensagens de pagamento, sem enviar nada).',
           'Quando o pagamento cai no Asaas, o cliente pausado pela régua volta sozinho para ativo (se não tiver outra cobrança atrasada).']},
+        {t: 'Modelos novos e aviso do site', passos: [
+          '**Modelos novos na Meta** mostra o status de aprovação de **aviso_atraso_pausa_v3** (novo aviso de pausa da mensalidade, D+5) e **site_pausado_dias** (aviso do site pausado). **Enviar para aprovação na Meta** manda só esses 2, sem enviar nada a clientes. Enquanto o _v3 não for aprovado, a régua usa o modelo de hoje.',
+          '**Agendar aviso do site** aparece em cobrança de projeto em atraso. Escolha a data e a hora, toque em **Ver resumo** (cliente, valor, dias de pausa, quem recebe, quando sai) e depois em **Confirmar agendamento**. O aviso sai na primeira rodada automática depois da hora escolhida (9h ou 18h). Para não chegar junto com o aviso de pausa da mensalidade, prefira 18h ou outro dia.',
+          'Só agenda com o modelo **Aprovado** na Meta e com um responsável verificado. Com WHATSAPP_ATIVO desligado, sai só em simulação. Esse aviso não entra na régua automática.',
+          '**Avisos do site agendados** lista os avisos com o status de cada um. Os agendados têm o botão **Cancelar**.']},
         {t: 'Cobrança "(sem vínculo)"', passos: [
           'Significa que a cobrança existe no Asaas, mas o cliente dela não está ligado a nenhum cadastro em Clientes. Sem vínculo, a régua do WhatsApp não manda nada para ele e a linha não abre ficha.',
           'Para resolver: vá em **Clientes**, abra o cliente (ou **Novo cliente**), toque em **Editar cadastro** › **Buscar no Asaas pelo CPF/CNPJ** (ou cole o ID cus_… em **Cliente no Asaas**) e **Salvar cliente**.',
