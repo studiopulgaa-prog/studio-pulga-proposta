@@ -121,6 +121,14 @@ export async function recessoAtivo() {
   const pa = await proximaAbertura();
   return { aviso: av, volta: pa.dia ? pa.dia.slice(8, 10) + '/' + pa.dia.slice(5, 7) : 'no próximo dia útil' };
 }
+// aviso curto de recesso: o nome vem do texto do aviso em Ajustes (sem o trecho da volta) e a data aparece uma vez só
+function textoRecessoFora(av, pa) {
+  const nome = String((av && av.texto) || '').split(/[:;,.(\n—–|]| - |\bvoltamos\b/i)[0].trim().toLowerCase();
+  const recesso = /^recesso\b/.test(nome) && !/\d/.test(nome) ? nome : 'recesso';
+  let volta = 'no próximo dia útil';
+  if (pa.dia) { const d = new Date(pa.dia + 'T12:00:00Z').getUTCDay(); volta = `${d === 0 || d === 6 ? 'no' : 'na'} *${NOME_DIA[d]}, ${pa.dia.slice(8, 10)}/${pa.dia.slice(5, 7)}*`; }
+  return txt('recesso_fora', { recesso, volta });
+}
 // texto de "vou chamar a equipe" conforme o momento (horário, fora do horário, recesso)
 async function textoHandoff(conv = null) {
   // fora do horário/recesso: se a conversa já recebeu o aviso deste período, não repete horário e data
@@ -1036,7 +1044,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     if (pa.dia && !avisoRecente(estado) && !TIPOS_IGNORA.includes(e.tipo)) {   // 1 vez a cada 24 h; vai junto da resposta
       estado.fora_aviso = pa.dia; estado.fora_aviso_em = Date.now(); await salvarEstado(conv, estado);
       const av = (await avisosAtivos()).find((a) => a.fechado !== false);
-      await diz(conv, av ? await txt('recesso_fora', { aviso: av.texto || 'recesso', quando: pa.texto, volta: pa.dia ? pa.dia.slice(8, 10) + '/' + pa.dia.slice(5, 7) : pa.texto }) : await txt('fora_horario', { quando: pa.texto, horario: await horarioTexto() }), 'sistema');
+      await diz(conv, av ? await textoRecessoFora(av, pa) : await txt('fora_horario', { quando: pa.texto, horario: await horarioTexto() }), 'sistema');
     }
   }
 
@@ -1290,7 +1298,7 @@ async function simular(pergunta, { perfil, plano, cliente }) {
   if (!(await dentroHorario())) {
     if (/\burgente\b/i.test(t)) return { resposta: await txt('urgencia_ok'), origem: 'menu', detalhe: 'URGENTE fora do horário: alerta + push na hora' };
     const pa = await proximaAbertura(), av = (await avisosAtivos()).find((a) => a.fechado !== false);
-    aviso = av ? await txt('recesso_fora', { aviso: av.texto || 'recesso', quando: pa.texto, volta: pa.dia ? pa.dia.slice(8, 10) + '/' + pa.dia.slice(5, 7) : pa.texto }) : await txt('fora_horario', { quando: pa.texto, horario: await horarioTexto() });
+    aviso = av ? await textoRecessoFora(av, pa) : await txt('fora_horario', { quando: pa.texto, horario: await horarioTexto() });
   }
   let depois = '';   // lembrete de assinatura pendente (cliente real, responsável)
   const junta = (x) => ({ ...x, resposta: (aviso ? aviso + '\n\n' : '') + x.resposta + (depois ? '\n\n' + depois : ''), detalhe: (aviso ? '(fora do horário/recesso: aviso antes) ' : '') + x.detalhe + (depois ? ' · depois: lembrete de assinatura pendente na Clicksign' : '') });

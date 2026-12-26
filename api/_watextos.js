@@ -29,7 +29,7 @@ export const MENU_PADRAO = {
   pausado_texto: 'tem um pagamento em aberto por aqui 💌 no menu financeiro tem o link certinho. qualquer dúvida, a equipe te responde.',
   sem_ia: 'escolhe uma opção do menu que eu te ajudo 💫',
   fora_horario: 'oi! 💫 agora estamos fora do horário de atendimento ({horario}). a equipe volta {quando}.\n\nse for urgente de verdade, escreve URGENTE que eu aviso a equipe na hora 🫂',
-  recesso_fora: 'oi! 💫 estamos em recesso ({aviso}). a equipe não atende nesse período, mas eu continuo aqui pra dúvidas. a equipe volta dia {volta} e te responde assim que voltar.\n\nse for urgente (como um aviso de login estranho no instagram), escreve URGENTE que eu aviso a equipe na hora 🫂',
+  recesso_fora: 'oi! 💫 estamos em {recesso} e a equipe volta {volta}, quando te responde. eu sigo aqui pras dúvidas!\n\nse for urgente de verdade, escreve *URGENTE* que eu aviso a equipe na hora 🫂',
   handoff_recesso: 'vou chamar a equipe! 🫂 estamos em recesso: a equipe volta dia {volta} e te responde assim que voltar.',
   recesso_volta: 'estamos em recesso: a equipe volta dia {volta} e te responde assim que voltar 💫',
   vencimento_dias: 'os dias de vencimento disponíveis são 10 ou 20 💌',
