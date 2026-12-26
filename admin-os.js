@@ -222,7 +222,7 @@ window.spDoc = window.spDoc || (function () {
     if (badge) r.appendChild(badge); if (dir) r.appendChild(E('span', 'r', dir)); return r;
   }
   // pendências do Isaque: "Confirme o plano de X", cliente-rascunho da Clicksign, pedido fora do plano, dúvida sobre o plano
-  var PEND_T = {plano_a_confirmar: ['Plano a confirmar', 'al'], contrato: ['Contrato', 'br'], fora_do_plano: ['Fora do plano', 'er'], duvida_plano: ['Dúvida sobre o plano', 'al']};
+  var PEND_T = {plano_a_confirmar: ['Plano a confirmar', 'al'], contrato: ['Contrato', 'br'], fora_do_plano: ['Fora do plano', 'er'], duvida_plano: ['Dúvida sobre o plano', 'al'], duvida_conteudo: ['Dúvida de conteúdo', 'al']};
   function desenhaPend(P, todos) {
     var bx = $('osPend'); if (!bx) return;
     var hdP = bx.previousSibling; $('osPendN').textContent = P.length ? String(P.length) : '';
@@ -1107,7 +1107,9 @@ window.spDoc = window.spDoc || (function () {
     '[cenário: pago] já paguei', '[cenário: nao_pago] já fiz o pix', '[cenário: comprovante] (enviou a foto do comprovante)', '[cenário: desconhecido] paguei o boleto',
     '[cenário: sem_cobranca] já efetuei o pagamento', '[cenário: falha_asaas] mandei o comprovante',
     // modelos novos da Meta (só mostra o texto, não envia)
-    '[modelo: aviso_atraso_pausa_v3]', '[modelo: site_pausado_dias]'];
+    '[modelo: aviso_atraso_pausa_v3]', '[modelo: site_pausado_dias]',
+    // atendimento (26/12): status de post, cumprimento e agradecimento
+    'o vídeo do feed de hoje foi postado?', 'quando sai o reels da gravação?', 'boa tarde, tudo bem?', 'obrigada!', 'menu'];
   var TB = {res: []};
   function testarBot(w) {
     var hd = E('div', 'sec-hd'); hd.appendChild(E('h2', 'sec', 'Testar o bot')); hd.appendChild(E('span')); w.appendChild(hd);

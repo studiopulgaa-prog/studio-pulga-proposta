@@ -94,7 +94,7 @@ export async function inicio(u) {
   // pendências de cadastro/plano (Clicksign e bot): "Confirme o plano de X", cliente-rascunho, pedido fora do plano
   if (u === 'isaque') {
     const al = (await get('wa_alertas', { resolvido_em: null, 'created_at>=': new Date(agora - 60 * DIA).toISOString() }, 'created_at desc', 200)) || [];
-    out.pendencias = al.filter((a) => ['plano_a_confirmar', 'contrato', 'fora_do_plano', 'duvida_plano'].includes(a.tipo)).slice(0, 30).map((a) => ({ id: a.id, tipo: a.tipo, resumo: a.resumo || '', cliente_id: a.cliente_id, cliente: nomeCli[a.cliente_id] || '', em: a.created_at, conversa_id: a.conversa_id }));
+    out.pendencias = al.filter((a) => ['plano_a_confirmar', 'contrato', 'fora_do_plano', 'duvida_plano', 'duvida_conteudo'].includes(a.tipo)).slice(0, 30).map((a) => ({ id: a.id, tipo: a.tipo, resumo: a.resumo || '', cliente_id: a.cliente_id, cliente: nomeCli[a.cliente_id] || '', em: a.created_at, conversa_id: a.conversa_id }));
   }
   // atividade do WhatsApp (mensagens recebidas recentes)
   const msgs = (await get('wa_mensagens', { direcao: 'in', 'created_at>=': new Date(agora - 7 * DIA).toISOString() }, 'created_at desc', 30)) || [];

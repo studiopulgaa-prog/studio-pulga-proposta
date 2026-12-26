@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { AsyncLocalStorage } from 'async_hooks';
 import { get, um, ins, upd, contar, agoraIso, primeiraVez, config, alerta, mascTel, mascEmail } from './_wadb.js';
 import { rpc } from './_email.js';
-import { texto, lista, botoes, template, imagem, marcarLida, normTel, variantesTel, ehNumeroTeste, statusModelos } from './_wa.js';
+import { texto as waTexto, lista as waLista, botoes as waBotoes, template as waTemplate, imagem as waImagem, marcarLida, normTel, variantesTel, ehNumeroTeste, statusModelos } from './_wa.js';
 import { previa } from './_previa.js';
 import { csNotificarSignatario, tokenConfigurado as tokenCs } from './_clicksign.js';
 import { diasUteisDesde } from './_assinaturas.js';
@@ -12,7 +12,7 @@ import { enviarEmail, emailValido, esc } from './_resend.js';
 import { responderIA, iaLigada, iaConfig, limparSaida, pedeHumano } from './_waia.js';
 import { kbAtiva, kbPorChave, kbParaIA, excecoesDe, buscarKb } from './_kb.js';
 import { abertosDoCliente, pixCopiaCola, notaFiscal, ultimosPagos, pagamento as pagamentoAsaas, brl, dataBR, asaasConfigurado, estaPago } from './_asaas.js';
-import { enviarDadosPagamento, resumoCobranca } from './_pagdados.js';
+import { dadosPagamento, resumoCobranca } from './_pagdados.js';
 import { pushMensagem, notificar, previaSegura } from './_push.js';
 import { planoDoCliente, NOMES as NOMES_PLANO } from './_planos.js';
 import * as DR from './_drive.js';
@@ -127,7 +127,7 @@ async function textoHandoff(conv = null) {
   if (conv && conv.id && !(await dentroHorario())) {
     const c = await um('wa_conversas', { id: conv.id }).catch(() => null);
     const pa = await proximaAbertura();
-    if (c && pa.dia && (c.estado_fluxo || {}).fora_aviso === pa.dia) return txt('handoff_curto');
+    if (c && (avisoRecente(c.estado_fluxo) || (pa.dia && (c.estado_fluxo || {}).fora_aviso === pa.dia && !(c.estado_fluxo || {}).fora_aviso_em))) return txt('handoff_curto');
   }
   const rc = await recessoAtivo(); if (rc) return txt('handoff_recesso', { volta: rc.volta });
   return (await dentroHorario()) ? txt('handoff') : txt('handoff_fora', { quando: await quandoVolta() });
@@ -138,6 +138,58 @@ export async function horarioTexto() {
   return `${dias}, das ${h.inicio ?? 9}h às ${h.fim ?? 18}h`;
 }
 const SAUDACAO_SO = /^(oi+e*|ola|olá|oie+|bom dia|boa tarde|boa noite|hello+u*|hey|e ai|eai|tudo bem\??|td bem\??|menu|inicio|início|opcoes|opções)[!.?\s]*$/i;
+// cumprimento/agradecimento/"ok": 1 linha curta, sem menu (o menu só na 1ª mensagem do dia ou quando pedem ajuda)
+const PAL_CORTESIA = new Set(('oi oii oiii oie ola hello hey eai ai e bom boa bons dia dias tarde noite tudo bem certo td tb tambem tambm por ai aqui com voce vc vcs voces pessoal gente '
+  + 'obrigado obrigada obrigadao obrigadinha obrigadissima obrigados obrigadas brigado brigada brigadao obg obgd obgda vlw valeu valeuu agradeco agradecida agradecido muito muita mt mto mtt muitissimo '
+  + 'show perfeito perfeita otimo otima beleza blz ok okay okk oki tranquilo tranquila combinado combinadissimo top amei maravilha maravilhoso isso sim joia legal certinho entendi entendido '
+  + 'ta tá bom ah aham uhum que sucesso feliz natal ano novo boas festas pra para voces vcs tambem igualmente studio pulga ju juju isaque equipe meninas querida querido amiga amigo').split(' '));
+const sa = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function ehCortesia(t, nome = '') {
+  const s0 = sa(t).replace(/[^a-z0-9\s]/g, ' ').trim();
+  const P = s0.split(/\s+/).filter(Boolean), n1 = sa(nome).split(/\s+/)[0];
+  if (!P.length || P.length > 10 || /\?/.test(String(t)) && /\b(como|quando|qual|quanto|onde|porque|por que|pode|posso|consegue|vai|tem)\b/.test(s0)) return false;
+  return P.every((w) => PAL_CORTESIA.has(w) || (n1 && w === n1) || /^(o+i+e*|ha+|kk+|rs+|e+a+i+|ola+|tu+do+|obg+|vl+w+)$/.test(w));
+}
+const AGRADECE = /\b(obrigad|brigad|obg|vlw|valeu|agrade[cç])/i;
+const FESTAS = /\b(natal|ano novo|boas festas)\b/i;
+const AJUDA = /^(menu|in[ií]cio|op[cç](õ|o)es|ajuda|me ajuda|preciso de ajuda|socorro|help|ver op[cç](õ|o)es)[!.?\s]*$/i;
+async function textoCortesia(t, nome) {
+  const nm = nome ? ', ' + nome : '';
+  if (FESTAS.test(t)) return txt('cortesia_festas', { nome: nm });
+  if (AGRADECE.test(t)) return txt('cortesia_obrigado', { nome: nm });
+  if (/\b(oi|ola|bom dia|boa tarde|boa noite|tudo bem|tudo certo|hello|hey|e ai)/i.test(sa(t))) return txt('cortesia_oi', { nome: nm });
+  return txt('cortesia_ok', { nome: nm });
+}
+// pergunta sobre o status de um conteúdo (foi postado? saiu? quando sai?): o bot não vê isso, então não afirma nada
+const CONT_OBJ = /\b(v[ií]deos?|feed|reels?|posts?|postagens?|publica[cç](ão|ões|oes|ao)|stor(y|ies)|conte[uú]dos?|carross[eé]is|carrossel|artes?)\b/i;
+const CONT_STATUS = /(\b(foi|foram|ser[aá]|vai ser|v[aã]o ser|est[aá]|t[aá]|est[aã]o)\s+(postad|publicad|agendad|no ar)|\b(saiu|sa[ií]ram|subiu|subiram|entrou|entraram)\b|\b(vai|v[aã]o)\s+sair\b|\bquando\s+(vai\s+|v[aã]o\s+)?(sair|sai|saem|postar|posta|postam|publicar|publica|subir|sobe|entra|entrar|ir ao ar|ser postad|ser publicad)|\b(postaram|publicaram)\b|\bn[aã]o\s+(saiu|sa[ií]ram|postaram|publicaram|subiu|apareceu)\b|\bstatus\b|\bcad[eê](?![a-z]))/i;
+export const perguntaStatusConteudo = (t) => !!t && CONT_OBJ.test(t) && CONT_STATUS.test(t);
+async function textoConteudoStatus(conv) {
+  if (await dentroHorario()) return txt('conteudo_status');
+  const c = conv && conv.id ? await um('wa_conversas', { id: conv.id }).catch(() => null) : null;
+  if (c && avisoRecente(c.estado_fluxo)) return txt('conteudo_status_fora', { volta: '' });
+  const rc = await recessoAtivo();
+  return txt('conteudo_status_fora', { volta: ' (dia ' + (rc ? rc.volta : (await quandoVolta())) + ')' });
+}
+// pendência "Dúvida de conteúdo" (sem o SQL do tipo novo, cai como alerta comum de equipe, com o mesmo texto)
+async function alertaConteudo(cli, conv, t) {
+  const resumo = `${cli ? cli.nome : 'cliente'}: dúvida de conteúdo: "${String(t || 'ver conversa').slice(0, 170)}"`;
+  const r = await alerta('duvida_conteudo', { cliente_id: cli ? cli.id : null, conversa_id: conv.id, resumo });
+  if (!r) await alerta('handoff', { cliente_id: cli ? cli.id : null, conversa_id: conv.id, resumo: 'Dúvida de conteúdo · ' + resumo });
+}
+// áudio, figurinha, localização, contato ou tipo que a API não abre: 1 linha + anota para a equipe
+const TIPOS_OK = ['text', 'interactive', 'button', 'image', 'video', 'document'];
+const TIPOS_IGNORA = ['system', 'reaction', 'ephemeral', 'request_welcome'];
+const naoAbre = (e) => !TIPOS_OK.includes(e.tipo) && !TIPOS_IGNORA.includes(e.tipo);
+async function respostaNaoAbre(conv, cli, contato, e, estado) {
+  semEmail();
+  if (estado.naoabre_em && Date.now() - Number(estado.naoabre_em) < 30 * 60000) return null;   // vários seguidos: responde 1 vez
+  await salvarEstado(conv, { ...estado, naoabre_em: Date.now() });
+  const qual = e.audio ? 'áudio' : e.tipo === 'sticker' ? 'figurinha' : 'esse tipo de mensagem';
+  const quem = cli ? cli.nome : (contato && contato.nome) || conv.nome_wa || 'número ' + mascTel(conv.telefone);
+  await alerta(e.audio && cli ? 'audio' : 'handoff', { cliente_id: cli ? cli.id : null, conversa_id: conv.id, resumo: `${quem}: mandou ${e.audio ? 'um áudio' : e.tipo === 'sticker' ? 'uma figurinha' : 'uma mensagem que o bot não abre (' + String(e.tipo).slice(0, 20) + ')'}. ver no Atendimento` });
+  return diz(conv, await txt('nao_abre', { qual }));
+}
 const FINANCEIRO = /(financeir|pag|boleto|pix|venc|nota fiscal|\bnf\b|fatura|cobran|valor|mensalidade|atras|juros|multa|comprovante)/i;
 
 // ---------- leitura do estado ----------
@@ -154,12 +206,48 @@ const salvarEstado = (conv, estado) => upd('wa_conversas', { id: conv.id }, { es
 
 // ---------- envio com registro na conversa ----------
 const op = (conv, origem) => ({ origem, conversa_id: conv.id });
-async function diz(conv, t, origem = 'menu') { const r = await texto(conv.telefone, t, op(conv, origem)); return r; }
+// ---------- UMA resposta por mensagem do cliente ----------
+// Num "turno" (uma mensagem recebida), os textos do bot ficam guardados e saem juntos numa mensagem só, no fim.
+// Menu/botões levam os textos guardados no corpo (se couber). Código Pix, imagem e modelo saem sozinhos, na ordem.
+// Fora de um turno (régua, admin, cron) tudo sai na hora, como antes.
+const TURNO = new AsyncLocalStorage();
+function puxarBuffer() {
+  const tu = TURNO.getStore(); if (!tu || !tu.buf.length) return null;
+  const partes = tu.buf.splice(0);
+  const origem = partes.some((x) => x.origem === 'ia') ? 'ia' : (partes.find((x) => x.origem !== 'sistema') || partes[0]).origem;
+  return { corpo: partes.map((x) => x.t).join('\n\n'), op: { ...partes[partes.length - 1].op, origem } };
+}
+async function descarregar() {
+  const tu = TURNO.getStore(), b = puxarBuffer(); if (!b) return null;
+  return waTexto(tu.tel, b.corpo, { ...b.op, inteira: true });
+}
+function corpoComBuffer(corpo) {
+  const tu = TURNO.getStore(); if (!tu || !tu.buf.length) return corpo;
+  const antes = tu.buf.map((x) => x.t).join('\n\n');
+  if ((antes + '\n\n' + corpo).length > 1000) return null;
+  tu.buf.splice(0); return antes + '\n\n' + corpo;
+}
+const texto = async (tel, t, o) => { const r = await descarregar(); if (r) await aguardarEntrega(r); return waTexto(tel, t, o); };
+const imagem = async (...a) => { const r = await descarregar(); if (r) await aguardarEntrega(r); return waImagem(...a); };
+const template = async (...a) => { await descarregar(); return waTemplate(...a); };
+const lista = async (tel, m, o) => { const c = corpoComBuffer(m.corpo); if (c === null) await descarregar(); return waLista(tel, c === null ? m : { ...m, corpo: c }, o); };
+const botoes = async (tel, m, o) => { const c = corpoComBuffer(m.corpo); if (c === null) await descarregar(); return waBotoes(tel, c === null ? m : { ...m, corpo: c }, o); };
+// sem pedido de e-mail neste turno (financeiro, agradecimento, menu, equipe chamada...)
+const semEmail = () => { const tu = TURNO.getStore(); if (tu) tu.semEmail = true; };
+async function diz(conv, t, origem = 'menu', { sozinha = false } = {}) {
+  const tu = TURNO.getStore();
+  if (tu && !sozinha && t && tu.tel === conv.telefone) { tu.buf.push({ t: String(t), origem, op: op(conv, origem) }); return { ok: true, junto: true }; }
+  return texto(conv.telefone, t, op(conv, origem));
+}
+// aviso de horário/recesso: no máximo 1 vez a cada 24 h por conversa
+const avisoRecente = (est) => !!(est && est.fora_aviso_em && Date.now() - Number(est.fora_aviso_em) < 24 * H);
 async function menuCliente(conv, nome) {
+  semEmail();
   const m = await config('textos_menu', MENU_PADRAO);
   return lista(conv.telefone, { corpo: preenche(m.saudacao_cliente || MENU_PADRAO.saudacao_cliente, { nome: nome || '' }).replace(/, !/, '!'), botao: 'ver opções', itens: MENU_CLIENTE }, op(conv, 'menu'));
 }
 async function menuVisitante(conv) {
+  if (conv.menu_dia !== diaBR()) { try { await upd('wa_conversas', { id: conv.id }, { menu_dia: diaBR() }); conv.menu_dia = diaBR(); } catch (err) { /* opcional */ } }
   const m = await config('textos_menu', MENU_PADRAO);
   return lista(conv.telefone, { corpo: m.saudacao_visitante || MENU_PADRAO.saudacao_visitante, botao: 'ver opções', itens: MENU_VISITANTE }, op(conv, 'menu'));
 }
@@ -187,6 +275,7 @@ export async function avisarEquipe(resumo, nomeCliente, extra = {}) {
   }
 }
 export async function handoff(conv, { motivo, cliente, silencioso = false } = {}) {
+  semEmail();
   await upd('wa_conversas', { id: conv.id }, { modo: 'humano', humano_desde: agoraIso(), humano_ate: new Date(Date.now() + 24 * H).toISOString(), updated_at: agoraIso() });
   if (!silencioso) {
     await diz(conv, await textoHandoff(conv), 'sistema');
@@ -286,6 +375,7 @@ async function receberCodigo(conv, estado, t, contato) {
 
 // ---------- ações do menu do cliente ----------
 async function financeiro(conv, cli, contato) {
+  semEmail();
   if (!contato || contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
   if (!asaasConfigurado() || !cli.asaas_customer_id) { await diz(conv, 'vou pedir pra equipe te mandar certinho 💌'); return handoff(conv, { motivo: 'pedido financeiro (Asaas não vinculado a este cliente)', cliente: cli, silencioso: true }); }
   const r = await abertosDoCliente(cli.asaas_customer_id);
@@ -298,40 +388,62 @@ async function financeiro(conv, cli, contato) {
   }
   const hojeYmd = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   const L = r.lista.slice(0, 3);
-  for (const p of L) await diz(conv, resumoCobranca(p, hojeYmd), 'menu');
-  if (L.length > 1) await diz(conv, `os dados para pagamento abaixo são da cobrança de *${brl(L[0].valor)}* (vencimento *${dataBR(L[0].vencimento)}*) 👇`, 'menu');
-  await enviarDadosPagamento(conv.telefone, L[0], op(conv, 'menu'));
-  if (jaPagueiAtivo()) return botaoJaPaguei(conv, L[0].id, '\n\n_desconto, parcelamento ou mudar o vencimento é com a equipe, é só pedir_ 🫂');
-  return diz(conv, 'se já pagou, me manda o comprovante por aqui.\n\n_desconto, parcelamento ou mudar o vencimento é com a equipe, é só pedir_ 🫂');
+  const outras = L.length > 1 ? '\n\n📋 *também em aberto:*\n' + L.slice(1).map((p) => `• ${brl(p.valor)} (vencimento ${dataBR(p.vencimento)})`).join('\n') : '';
+  const EQUIPE = '_desconto, parcelamento ou mudar o vencimento é com a equipe, é só pedir_ 🫂';
+  const env = await pagamentoEmDuas(conv, L[0], { topo: resumoCobranca(L[0], hojeYmd) + outras, fim: jaPagueiAtivo() ? EQUIPE : 'se já pagou, me manda o comprovante por aqui 💌\n\n' + EQUIPE });
+  if (!env.n) { await diz(conv, 'não consegui puxar os dados de pagamento agora 🥹 vou chamar a equipe'); return handoff(conv, { motivo: 'dados de pagamento indisponíveis no Asaas', cliente: cli, silencioso: true }); }
+  if (jaPagueiAtivo()) return botaoJaPaguei(conv, L[0].id);
+  return env;
+}
+// Pix e boleto em 2 mensagens: 1) só o código Pix (para tocar e copiar); 2) linha digitável + link da fatura + "se já pagou..."
+// (a régua de cobrança continua com o envio dela, em _pagdados.js; aqui é só o atendimento)
+async function pagamentoEmDuas(conv, p, { topo = '', fim = 'se já pagou, me manda o comprovante por aqui 💌', soPix = false } = {}) {
+  const d = await dadosPagamento(p);
+  const linha = soPix ? null : d.linha;
+  if (!d.pix && !linha && !d.link) return { n: 0 };
+  const antes = puxarBuffer();   // o que o bot já ia dizer neste turno vai na 2ª mensagem
+  let n = 0, r1 = null;
+  if (d.pix) { r1 = await waTexto(conv.telefone, d.pix, op(conv, 'menu')); n++; }
+  const P = [];
+  if (antes) P.push(antes.corpo);
+  if (d.pix) P.push('☝️ esse é o *pix copia e cola*: é só tocar e copiar.');
+  if (topo) P.push(topo);
+  if (linha) P.push('🧾 *linha digitável do boleto:*\n' + linha);
+  if (d.link) P.push('🔗 *fatura completa:*\n' + d.link);
+  if (fim) P.push(fim);
+  if (r1) await aguardarEntrega(r1);
+  await waTexto(conv.telefone, P.join('\n\n'), { ...op(conv, 'menu'), inteira: true }); n++;
+  return { n, ok: true };
 }
 // submenu do Financeiro: 2ª via, Pix, vencimento
 async function menuFinanceiro(conv) {
+  semEmail();
   return lista(conv.telefone, { corpo: await txt('fin_menu'), botao: 'ver opções', itens: MENU_FINANCEIRO }, op(conv, 'menu'));
 }
 async function pixFinanceiro(conv, cli, contato) {
+  semEmail();
   if (!contato || contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
   if (!asaasConfigurado() || !cli.asaas_customer_id) return financeiro(conv, cli, contato);
   const r = await abertosDoCliente(cli.asaas_customer_id);
   if (!r.ok || !r.lista.length) return financeiro(conv, cli, contato);
   const pix = await pixCopiaCola(r.lista[0].id);
   if (!pix) return financeiro(conv, cli, contato);
-  await diz(conv, `🔑 *pix copia e cola*\n\n💰 *valor:* ${brl(r.lista[0].valor)}\n📅 *vencimento:* ${dataBR(r.lista[0].vencimento)}\n\no código vem na próxima mensagem, sozinho, pra você tocar e copiar 👇`, 'menu');
-  const rp = await diz(conv, pix);
-  if (!jaPagueiAtivo()) return rp;
-  await aguardarEntrega(rp);
+  const env = await pagamentoEmDuas(conv, r.lista[0], { soPix: true, topo: `💰 *valor:* ${brl(r.lista[0].valor)}\n📅 *vencimento:* ${dataBR(r.lista[0].vencimento)}`, fim: jaPagueiAtivo() ? '' : undefined });
+  if (!jaPagueiAtivo()) return env;
   return botaoJaPaguei(conv, r.lista[0].id);
 }
 // "Pix e boleto" tocado num modelo de cobrança: confere que a cobrança é deste cliente e manda os dados separados
 async function dadosDaCobranca(conv, cli, contato, id) {
+  semEmail();
   if (!contato || contato.perfil !== 'responsavel') return diz(conv, await txt('so_responsavel'));
   if (!asaasConfigurado() || !cli.asaas_customer_id || !/^[A-Za-z0-9_-]{3,60}$/.test(id)) return financeiro(conv, cli, contato);
   const r = await pagamentoAsaas(id);
   if (!r.ok || !r.p || r.p.cliente !== cli.asaas_customer_id) return financeiro(conv, cli, contato);
   if (!['PENDING', 'OVERDUE'].includes(r.p.status)) return diz(conv, '✅ *tudo certo!*\n\nessa cobrança já consta como paga por aqui 💫');
-  const env = await enviarDadosPagamento(conv.telefone, r.p, op(conv, 'menu'));
+  const env = await pagamentoEmDuas(conv, r.p, { topo: `💰 *valor:* ${brl(r.p.valor)}\n📅 *vencimento:* ${dataBR(r.p.vencimento)}`, fim: jaPagueiAtivo() ? '' : undefined });
   if (!env.n) return financeiro(conv, cli, contato);
   if (jaPagueiAtivo()) return botaoJaPaguei(conv, r.p.id);
-  return diz(conv, 'se já pagou, me manda o comprovante por aqui 💌');
+  return env;
 }
 // ---------- "já paguei" (flag JA_PAGUEI_ATIVO, padrão desligada). Asaas SÓ LEITURA: quem decide se está pago é o Asaas.
 // A régua só olha cobranças em aberto no Asaas (PENDING/OVERDUE): quando o Asaas dá baixa, ela para sozinha.
@@ -376,6 +488,7 @@ async function registrarJaPaguei(conv, texto) {
   catch (err) { console.error('ja paguei historico', err && err.message); }
 }
 async function jaPaguei(conv, cli, contato, id, via) {
+  semEmail();
   // outro número (equipe do cliente): resposta neutra, sem valor nem cobrança, e a equipe confere
   if (!contato || contato.perfil !== 'responsavel') {
     await diz(conv, await txt('japaguei_outro'));
@@ -652,6 +765,7 @@ export async function regraDireta(t, { perfil, base, plano = null }) {
   if (ANALISE.test(t)) return { tipo: 'texto', chave: 'analise_semanal' };
   if (SABADO.test(t) && SABADO_GRAVA.test(t)) return { tipo: 'sabado' };
   if (HORA_EXTRA.test(t) || CONTRATO.test(t)) return { tipo: 'contrato', motivo: HORA_EXTRA.test(t) ? 'hora extra / hora adicional' : 'tema de contrato' };
+  if (perguntaStatusConteudo(t)) return { tipo: 'conteudo' };
   if (AGENDAR.test(t) && AGENDAR_OBJ.test(t) && !AGENDAR_NAO.test(t)) return { tipo: 'texto', chave: 'grav_agendar' };
   if (plano === 'v1' && V1_ROTEIRO.test(t)) return { tipo: 'texto', chave: 'v1_roteiro' };
   const top = buscarKb(base, t, true)[0];
@@ -667,6 +781,12 @@ export async function regraDireta(t, { perfil, base, plano = null }) {
 }
 async function aplicarRegra(conv, cli, contato, t, rg) {
   if (rg.tipo === 'fin_menu') return menuFinanceiro(conv);
+  if (rg.tipo === 'conteudo') {   // status de post: não afirma nada; anota para a equipe confirmar
+    semEmail();
+    await diz(conv, await textoConteudoStatus(conv));
+    await alertaConteudo(cli, conv, t);
+    return null;
+  }
   if (rg.tipo === 'texto') return diz(conv, await txt(rg.chave));
   if (rg.tipo === 'sabado') {
     await diz(conv, await txt('sabado_gravacao'));
@@ -716,7 +836,7 @@ async function visitanteLivre(conv, estado, t) {
   if ((await contar('wa_mensagens', { telefone: conv.telefone, origem: 'ia', 'created_at>=': umaHora })) >= MAX_IA_HORA) return menuVisitante(conv);
   const r = await respostaVisitante(t, await historico(conv));
   if (!r) return menuVisitante(conv);
-  for (const m of r.mensagens) await texto(conv.telefone, m, op(conv, r.origem === 'IA' ? 'ia' : 'menu'));
+  for (const m of r.mensagens) await diz(conv, m, r.origem === 'IA' ? 'ia' : 'menu');
   if (r.acao === 'handoff') return handoff(conv, { motivo: 'visitante: "' + t.slice(0, 100) + '"', cliente: null });
   if (estado.lead_ok) return null;   // já deixou o contato: não pede de novo
   await salvarEstado(conv, { ...estado, passo: 'lead', lead_pergunta: t.slice(0, 200) });
@@ -751,12 +871,12 @@ async function usarIA(conv, cli, contato, textoCliente) {
   const nDia = est.ia_dia && est.ia_dia.d === hoje ? Number(est.ia_dia.n) || 0 : 0;
   if (nDia >= cfgIA.max_dia) {
     if (!(est.ia_dia && est.ia_dia.alertou)) { await salvarEstado(conv, { ...est, ia_dia: { d: hoje, n: nDia, alertou: true } }); await alerta('limite_ia', { conversa_id: conv.id, cliente_id: cli && cli.id, resumo: `limite de ${cfgIA.max_dia} respostas da IA por dia nesta conversa (${cli ? cli.nome : 'cliente'})` }); }
-    await diz(conv, await txt('sem_ia')); return menuCliente(conv, '');
+    await diz(conv, await txt('sem_ia')); return conv.menu_dia === diaBR() ? null : menuCliente(conv, '');
   }
   const umaHora = new Date(Date.now() - H).toISOString();
   if ((await contar('wa_mensagens', { telefone: conv.telefone, origem: 'ia', 'created_at>=': umaHora })) >= MAX_IA_HORA) {
     await alerta('limite_ia', { conversa_id: conv.id, cliente_id: cli && cli.id, resumo: 'limite de mensagens de IA por hora neste número' });
-    await diz(conv, await txt('sem_ia')); return menuCliente(conv, '');
+    await diz(conv, await txt('sem_ia')); return conv.menu_dia === diaBR() ? null : menuCliente(conv, '');
   }
   let fin = null;
   if (contato && contato.perfil === 'responsavel' && cli.asaas_customer_id && asaasConfigurado() && FINANCEIRO.test(textoCliente)) {
@@ -773,6 +893,7 @@ async function usarIA(conv, cli, contato, textoCliente) {
     excecoes: excecoesDe(cli),
     financeiro: fin, dentro_horario: await dentroHorario(), agora: new Date(agoraMs()).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), avisos: (await avisosAtivos()).map((a) => a.texto),
     historico: await historico(conv),
+    ja_avisou_horario: avisoRecente(est) || avisoRecente(((await um('wa_conversas', { id: conv.id }).catch(() => null)) || cv).estado_fluxo),
     mensagem_atual: textoCliente,   // a conversa enviada à IA sempre termina com esta mensagem do cliente
   };
   const r = await responderIA(ctx);
@@ -781,22 +902,25 @@ async function usarIA(conv, cli, contato, textoCliente) {
     // limite de gasto do mês acabou (Haiku e Sonnet): passa para a equipe
     if (r.motivo === 'limite') { await alerta('limite_ia', { conversa_id: conv.id, cliente_id: cli.id, resumo: 'limite de gasto da IA no mês: conversa passada para a equipe' }); return handoff(conv, { motivo: 'limite de gasto da IA no mês acabou: "' + String(textoCliente || '').slice(0, 80) + '"', cliente: cli, silencioso: false }); }
     if (r.motivo !== 'desligada') await alerta('ia_falhou', { conversa_id: conv.id, cliente_id: cli.id, resumo: 'IA indisponível (' + r.motivo + '): caiu no menu' });
-    await diz(conv, await txt('sem_ia')); return menuCliente(conv, '');
+    await diz(conv, await txt('sem_ia')); return conv.menu_dia === diaBR() ? null : menuCliente(conv, '');
   }
-  for (const m of r.mensagens) { const limpo = limparSaida(m); if (limpo) await texto(conv.telefone, limpo, op(conv, 'ia')); }
+  for (const m of r.mensagens) { const limpo = limparSaida(m); if (limpo) await diz(conv, limpo, 'ia'); }   // os balões saem juntos (1 mensagem)
+  const jaAvisou = avisoRecente(((await um('wa_conversas', { id: conv.id }).catch(() => null)) || cv).estado_fluxo);
   switch (r.acao) {
     case 'handoff': return handoff(conv, { motivo: r.motivo_handoff || 'a IA passou para a equipe', cliente: cli, silencioso: false });
     case 'orcamento': {   // pedido fora do plano: a IA já explicou que é à parte; o Isaque recebe o alerta para orçar
       await alerta('fora_do_plano', { cliente_id: cli.id, conversa_id: conv.id, resumo: `${cli.nome}: pediu algo fora do plano (${(r.motivo_handoff || 'ver conversa').slice(0, 160)}). orçar à parte` });
-      { const rc = await recessoAtivo(); if (rc) return diz(conv, await txt('recesso_volta', { volta: rc.volta })); }
+      { const rc = await recessoAtivo(); if (rc && !jaAvisou) return diz(conv, await txt('recesso_volta', { volta: rc.volta })); }
       return null;
     }
     case 'confirmar_com_equipe': {   // a regra do plano não está confirmada: a equipe responde
-      { const rc = await recessoAtivo(); if (rc) await diz(conv, await txt('recesso_volta', { volta: rc.volta })); }
+      { const rc = await recessoAtivo(); if (rc && !jaAvisou) await diz(conv, await txt('recesso_volta', { volta: rc.volta })); }
+      // pergunta de conteúdo (post, vídeo, feed, stories) não é dúvida de plano
+      if (perguntaStatusConteudo(textoCliente) || (CONT_OBJ.test(String(r.motivo_handoff || '') + ' ' + textoCliente) && !/\b(plano|inclu|quantos|quantas|direito)\b/i.test(String(r.motivo_handoff || '') + ' ' + textoCliente))) { await alertaConteudo(cli, conv, textoCliente); return null; }
       await alerta('duvida_plano', { cliente_id: cli.id, conversa_id: conv.id, resumo: `${cli.nome}: dúvida sobre o plano que o bot não pôde responder (${(r.motivo_handoff || 'ver conversa').slice(0, 160)})` });
       return null;
     }
-    case 'mostrar_menu': return menuCliente(conv, '');
+    case 'mostrar_menu': return /\b(menu|op[cç](õ|o)es|ajuda)\b/i.test(textoCliente) ? menuCliente(conv, '') : null;   // menu só quando pedem
     case 'enviar_como_trabalhamos': return comoTrabalhamos(conv);
     case 'enviar_manual_gravacao': return cli.manual_gravacao_url ? diz(conv, cli.manual_gravacao_url) : null;
     case 'enviar_drive': return cli.drive_url ? diz(conv, cli.drive_url) : diz(conv, await txt('midia_sem_drive'));
@@ -829,8 +953,13 @@ function extrair(msg) {
 // envolve o fluxo: a notificação do app sai junto, sem atrasar a resposta ao cliente (o webhook espera as duas)
 export async function processarMensagem(msg, nomeWa) {
   const ctx = {};
-  try { return await fluxoMensagem(msg, nomeWa, ctx); }
-  finally { if (ctx.push) await ctx.push.catch(() => {}); if (ctx.drive) await ctx.drive.catch((e) => console.error('drive', e && e.message)); }
+  return TURNO.run({ buf: [], tel: normTel(msg && msg.from), semEmail: false }, async () => {
+    try { return await fluxoMensagem(msg, nomeWa, ctx); }
+    finally {
+      try { await descarregar(); } catch (err) { console.error('turno', err && err.message); }   // a resposta do turno sai numa mensagem só
+      if (ctx.push) await ctx.push.catch(() => {}); if (ctx.drive) await ctx.drive.catch((er) => console.error('drive', er && er.message));
+    }
+  });
 }
 async function fluxoMensagem(msg, nomeWa, ctx) {
   if (!msg || !msg.id || !msg.from) return;
@@ -904,12 +1033,15 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
   if (!(await dentroHorario())) {
     if (/\burgente\b/i.test(t)) return urgencia(conv, cliOk, t);
     const pa = await proximaAbertura();
-    if (pa.dia && estado.fora_aviso !== pa.dia) {
-      estado.fora_aviso = pa.dia; await salvarEstado(conv, estado);
+    if (pa.dia && !avisoRecente(estado) && !TIPOS_IGNORA.includes(e.tipo)) {   // 1 vez a cada 24 h; vai junto da resposta
+      estado.fora_aviso = pa.dia; estado.fora_aviso_em = Date.now(); await salvarEstado(conv, estado);
       const av = (await avisosAtivos()).find((a) => a.fechado !== false);
       await diz(conv, av ? await txt('recesso_fora', { aviso: av.texto || 'recesso', quando: pa.texto, volta: pa.dia ? pa.dia.slice(8, 10) + '/' + pa.dia.slice(5, 7) : pa.texto }) : await txt('fora_horario', { quando: pa.texto, horario: await horarioTexto() }), 'sistema');
     }
   }
+
+  if (TIPOS_IGNORA.includes(e.tipo)) return null;   // reação, aviso do sistema: nada a responder
+  if (naoAbre(e)) return respostaNaoAbre(conv, cliOk, contato, e, estado);
 
   // ----- visitante (ou número ainda não confirmado)
   if (!cli || ['encerrado', 'rascunho'].includes(cli.status) || cli.rascunho === true) {
@@ -926,7 +1058,8 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
     if (contato && contato.cliente_id && !contato.verificado_em) return pedirCnpj(conv, estado);
     if (estado.passo === 'lead' && t && !e.id && !SAUDACAO_SO.test(t)) return registrarLead(conv, estado, t);
     // pergunta livre (preço, serviço, nicho, "como funciona"): responde o que o Studio faz e pede o contato
-    if (t && !e.id && !SAUDACAO_SO.test(t) && t.replace(/[^a-z0-9]/gi, '').length >= 6) return visitanteLivre(conv, estado, t);
+    if (t && !e.id && conv.menu_dia === diaBR() && ehCortesia(t) && !AJUDA.test(t)) return diz(conv, await textoCortesia(t, ''));
+    if (t && !e.id && !SAUDACAO_SO.test(t) && !ehCortesia(t) && t.replace(/[^a-z0-9]/gi, '').length >= 6) return visitanteLivre(conv, estado, t);
     return menuVisitante(conv);
   }
 
@@ -943,7 +1076,7 @@ async function fluxoMensagem(msg, nomeWa, ctx) {
   }
   const resp = await fluxoCliente(conv, cli, contato, estado, e, t, ctx);
   const avisou = await avisoAssinatura(conv, cli, contato, e).catch((err) => { console.error('assinatura', err && err.message); return false; });
-  if (!avisou) await talvezPedirEmail(conv, contato, e);
+  if (!avisou) await talvezPedirEmail(conv, contato, e, cli);
   return resp;
 }
 // toque no menu (lista/botão) com a conversa "com a equipe" depois de um chamado automático: o bot responde,
@@ -983,10 +1116,14 @@ async function receberEmail(conv, contato, estado, t, e) {
   await salvarEstado(conv, { ...estado, email_erro: true });
   return diz(conv, await txt('email_invalido'));
 }
-async function talvezPedirEmail(conv, contato, e) {
+// pede no máximo 1 vez, só em momento neutro: nunca junto de Pix/boleto/financeiro, de um "obrigada", do menu
+// ou quando a equipe foi chamada; nunca se o cadastro já tem e-mail
+async function talvezPedirEmail(conv, contato, e, cli = null) {
   if (!contato || !('email_pedido_em' in contato) || contato.email) return;   // sem o SQL, nada acontece
-  if (e.tipo === 'sticker') return;
-  if (contato.email_pedido_em && Date.parse(contato.email_pedido_em) > Date.now() - 30 * 24 * H) return;
+  if (contato.email_pedido_em) return;   // já pediu uma vez: não pede de novo
+  const tu = TURNO.getStore(); if (tu && tu.semEmail) return;
+  if (e.tipo !== 'text' || !e.texto || AGRADECE.test(e.texto) || ehCortesia(e.texto) || FINANCEIRO.test(e.texto)) return;
+  if (contato.perfil === 'responsavel' && cli && (cli.email_responsavel || cli.email_financeiro)) return;
   const c2 = await um('wa_conversas', { id: conv.id }); if (!c2 || c2.modo === 'humano') return;
   const est = c2.estado_fluxo || {}; if (est.passo) return;   // outro fluxo em andamento: pede em outra hora
   try { await upd('wa_contatos', { id: contato.id }, { email_pedido_em: agoraIso() }); } catch (err) { return; }
@@ -1006,12 +1143,15 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
     }
     return diz(conv, await txt('audio'));
   }
-  if (conv.menu_dia !== hoje && !e.id) {
-    await upd('wa_conversas', { id: conv.id }, { menu_dia: hoje });
-    await menuCliente(conv, nome);
-    if (!t || SAUDACAO_SO.test(t)) return;
+  // menu: só na 1ª mensagem do dia (se ela for um cumprimento) ou quando pedem ajuda/menu.
+  // pergunta de verdade na 1ª mensagem do dia: responde só a pergunta, sem o menu junto.
+  const cortesia = !e.id && !!t && !AJUDA.test(t) && (ehCortesia(t, nome) || SAUDACAO_SO.test(t));
+  if (conv.menu_dia !== hoje) {
+    await upd('wa_conversas', { id: conv.id }, { menu_dia: hoje }); conv.menu_dia = hoje;
+    if (!e.id && (!t || cortesia || AJUDA.test(t))) return menuCliente(conv, nome);
   }
-  if (/^menu$/i.test(t)) return menuCliente(conv, nome);
+  if (!e.id && AJUDA.test(t)) return menuCliente(conv, nome);
+  if (cortesia) { semEmail(); return diz(conv, await textoCortesia(t, nome)); }
   // botão "Pix e boleto" dos modelos de cobrança: manda os dados daquela cobrança em mensagens separadas
   if (/^pgdados:/.test(e.id || '')) return dadosDaCobranca(conv, cli, contato, e.id.slice(8));
   // "já paguei": botão depois do Pix/boleto ou texto livre (só com JA_PAGUEI_ATIVO ligada)
@@ -1063,7 +1203,7 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
   // equipe do cliente: financeiro, contrato, cancelamento e dados do responsável só com o responsável
   if (contato.perfil !== 'responsavel' && restritoEquipe(t) && !/falar com a equipe|chama(r)? (a|alguém da) equipe/i.test(t)) return diz(conv, await txt('so_responsavel_equipe'));
   // regra 1: cancelamento, rescisão, desconto e outros termos de contrato → resposta neutra + equipe (antes do "falar com alguém")
-  if (temaContrato(t)) { await diz(conv, await txt('contrato_neutro')); return handoff(conv, { motivo: 'assunto de contrato: "' + t.slice(0, 80) + '"', cliente: cli, silencioso: true }); }
+  if (temaContrato(t)) { semEmail(); await diz(conv, await txt('contrato_neutro')); return handoff(conv, { motivo: 'assunto de contrato: "' + t.slice(0, 80) + '"', cliente: cli, silencioso: true }); }
   if (pedeHumano(t)) return handoff(conv, { motivo: 'pedido do cliente: "' + t.slice(0, 100) + '"', cliente: cli });
   if (t && !e.id && estado.lote && estado.lote.aguardando && estado.lote.ate > Date.now() && !/\?\s*$/.test(t) && !FINANCEIRO.test(t)) return respostaLote(conv, cli, t, estado);
   if (!t) return menuCliente(conv, nome);
@@ -1075,7 +1215,7 @@ async function fluxoCliente(conv, cli, contato, estado, e, t, ctx) {
   if (!iaLigada()) {
     // sem IA: pedido claro de pagamento do responsável vai direto para o Financeiro; o resto, menu
     if (contato.perfil === 'responsavel' && /(boleto|pix|2a via|segunda via|pagar|pagamento|fatura|nota fiscal|\bnf\b)/i.test(t)) return financeiro(conv, cli, contato);
-    await diz(conv, await txt('sem_ia')); return menuCliente(conv, nome);
+    await diz(conv, await txt('sem_ia')); return conv.menu_dia === hoje ? null : menuCliente(conv, nome);
   }
   return usarIA(conv, cli, contato, t);
 }
@@ -1174,12 +1314,14 @@ async function simular(pergunta, { perfil, plano, cliente }) {
   if (cli.id && contato.perfil === 'responsavel') {
     try { const a = ((await get('wa_assinaturas', { cliente_id: cli.id, status: 'pendente' }, 'created_at asc', 1)) || [])[0]; if (a) depois = await txt('assinatura_pendente', { nome: primeiro(contato.nome) || 'oi', doc: a.documento || 'contrato' }); } catch (er) { /* sem o SQL */ }
   }
-  if (SAUDACAO_SO.test(t) || /^menu$/i.test(t)) { const m = await config('textos_menu', MENU_PADRAO); return junta({ resposta: (m.saudacao_cliente || MENU_PADRAO.saudacao_cliente).replace('{nome}', primeiro(contato.nome)) + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: 'saudação: mostra o menu' + ref }); }
+  if (SAUDACAO_SO.test(t) || AJUDA.test(t)) { const m = await config('textos_menu', MENU_PADRAO); return junta({ resposta: (m.saudacao_cliente || MENU_PADRAO.saudacao_cliente).replace('{nome}', primeiro(contato.nome)) + '\n' + menuTxt(MENU_CLIENTE), origem: 'menu', detalhe: (AJUDA.test(t) ? 'pediu ajuda/menu: mostra o menu' : 'cumprimento na 1ª mensagem do dia: mostra o menu (depois, 1 linha curta sem menu)') + ref }); }
+  if (ehCortesia(t, contato.nome)) return junta({ resposta: await textoCortesia(t, primeiro(contato.nome)), origem: 'menu', detalhe: 'cumprimento/agradecimento: 1 linha curta, sem menu e sem pedir e-mail' + ref });
   if (contato.perfil !== 'responsavel' && restritoEquipe(t) && !/falar com a equipe/i.test(t)) return junta({ resposta: await txt('so_responsavel_equipe'), origem: 'menu', detalhe: 'regra: equipe não trata esse assunto' + ref });
   if (temaContrato(t)) return junta({ resposta: await txt('contrato_neutro'), origem: 'menu', detalhe: 'regra: assunto de contrato → resposta neutra, encaminhar = true, alerta para a equipe' + ref });
   if (pedeHumano(t)) return handoffTxt();
   const base = (await kbAtiva(cli.plano_status === 'a_confirmar' ? null : cli.plano)).filter((r) => r.chave !== 'visitante_sobre').filter((r) => contato.perfil === 'responsavel' || !['atraso_pagamento', 'cancelamento', 'segunda_via'].includes(r.chave));
   const rg = await regraDireta(t, { perfil: contato.perfil, base, plano: cli.plano_status === 'a_confirmar' ? null : cli.plano });
+  if (rg && rg.tipo === 'conteudo') return junta({ resposta: await textoConteudoStatus(aviso ? { id: null } : null).then((x) => aviso ? x.replace(/ \(dia [^)]*\)/, '') : x), origem: 'menu', detalhe: 'regra: status de post → não afirma nada, anota para a equipe (pendência "Dúvida de conteúdo")' + ref });
   if (rg && rg.tipo === 'fin_menu') return junta({ resposta: (await txt('fin_menu')) + '\n' + menuTxt(MENU_FINANCEIRO), origem: 'menu', detalhe: 'regra: financeiro → menu do Financeiro (2ª via, Pix, vencimento)' + ref });
   if (rg && rg.tipo === 'texto') return junta({ resposta: await txt(rg.chave), origem: 'menu', detalhe: 'regra: ' + ({ analise_semanal: 'análise semanal não faz parte dos planos (sem orçamento)', v1_roteiro: 'V1 e roteiro: auxílio e direção do videomaker', grav_agendar: 'agendar gravação → pede 2 ou 3 opções de dia e horário' }[rg.chave] || rg.chave) + ref });
   if (rg && rg.tipo === 'sabado') return junta({ resposta: (await txt('sabado_gravacao')) + '\n\n' + (await textoHandoff()), origem: 'menu', detalhe: 'regra: gravação no sábado → valor adicional + passa para a equipe' + ref });
@@ -1205,7 +1347,7 @@ async function simular(pergunta, { perfil, plano, cliente }) {
     plano: await planoDoCliente(cli), base: kbParaIA(base), excecoes: cli.id ? excecoesDe(cli) : null,
     financeiro: contato.perfil === 'responsavel' && FINANCEIRO.test(t) ? { em_aberto: [] } : null,
     dentro_horario: await dentroHorario(), agora: new Date(agoraMs()).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), avisos: (await avisosAtivos()).map((a) => a.texto),
-    historico: [], mensagem_atual: t,
+    historico: [], mensagem_atual: t, ja_avisou_horario: !!aviso,
   };
   const r = await responderIA(ctx);
   if (!r.ok && r.motivo === 'limite') return junta({ resposta: await textoHandoff(), origem: 'menu', detalhe: 'limite de gasto da IA no mês acabou: passa para a equipe' + ref });
@@ -1213,7 +1355,7 @@ async function simular(pergunta, { perfil, plano, cliente }) {
   let resp = (r.mensagens || []).map(limparSaida).filter(Boolean).join('\n\n');
   const rc = await recessoAtivo();
   if (r.acao === 'handoff') resp += '\n\n' + (await textoHandoff());
-  else if ((r.acao === 'orcamento' || r.acao === 'confirmar_com_equipe') && rc) resp += '\n\n' + (await txt('recesso_volta', { volta: rc.volta }));
+  else if ((r.acao === 'orcamento' || r.acao === 'confirmar_com_equipe') && rc && !aviso) resp += '\n\n' + (await txt('recesso_volta', { volta: rc.volta }));
   const acao = r.acao && r.acao !== 'nenhuma' ? ' · ação: ' + r.acao + (r.motivo_handoff ? ' (' + String(r.motivo_handoff).slice(0, 80) + ')' : '') : '';
   // só cita tema quando ele bate bem com a pergunta
   const ROTA = { aberta: 'pergunta aberta', confianca_baixa: 'o Haiku não teve confiança', aberta_sem_sonnet: 'pergunta aberta, mas o Sonnet está sem limite/desligado', simples: 'pergunta simples' };

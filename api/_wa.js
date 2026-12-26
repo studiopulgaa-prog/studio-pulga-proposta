@@ -112,7 +112,8 @@ export const _limparCacheStatus = () => { cacheStatus = { em: 0, mapa: null }; }
 // texto: passa pelo formatador; acima de ~900 caracteres sai em 2 ou 3 mensagens, quebradas por blocos
 export async function texto(para, corpo, op = {}) {
   if (op && EQUIPE.has(op.origem)) return enviar(para, 'text', { body: corta(corpo, 4000), preview_url: true }, op);
-  const partes = partesWA(corta(corpo, 4000));
+  // inteira: o atendimento junta a resposta do turno numa mensagem só (até 4000 caracteres); sem ela, quebra acima de ~700
+  const partes = op && op.inteira ? [corta(corpo, 4000)] : partesWA(corta(corpo, 4000));
   let r = null;
   for (let i = 0; i < partes.length; i++) {
     if (i) await esperarEntrega(r);

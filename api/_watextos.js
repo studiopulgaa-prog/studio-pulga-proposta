@@ -87,6 +87,16 @@ export const MENU_PADRAO = {
   material_fim: 'anotado, obrigada! 🫂 se lembrar do resto, é só mandar aqui.',
   midia_nao_verificado: 'recebi! 💫 pra eu guardar seus arquivos certinho, preciso confirmar seu cadastro primeiro: toca em "Já sou cliente" e me manda o CPF ou CNPJ do contrato 🫂',
   boas_vindas_como: 'aqui tá como a gente trabalha (diária, prazos, revisões, aprovação, envio de material e recesso) 💫 {link}',
+  // cumprimento, agradecimento e "ok": 1 linha curta, sem menu
+  cortesia_oi: 'oii{nome}! tudo certo por aqui 💫 me conta como posso te ajudar',
+  cortesia_obrigado: 'imagina{nome}! 💫 qualquer coisa é só chamar',
+  cortesia_ok: 'combinado{nome}! 💫',
+  cortesia_festas: 'obrigada{nome}! boas festas pra você também 💫',
+  // status de post: o bot não vê se foi postado, então não afirma nada e anota para a equipe
+  conteudo_status: 'não consigo ver o status dos posts por aqui 🫂 anotei pra equipe confirmar e te responder 💌',
+  conteudo_status_fora: 'não consigo ver o status dos posts por aqui 🫂 anotei pra equipe confirmar quando voltar{volta} 💌',
+  // áudio, figurinha e tipos que o bot não abre
+  nao_abre: 'não consigo abrir {qual} por aqui 🫂 pode escrever sua dúvida?',
   // "já paguei" (só com JA_PAGUEI_ATIVO ligada). Quem decide se está pago é só o Asaas.
   japaguei_botao: 'depois de pagar, é só tocar aqui que eu confiro 💌',
   japaguei_pago: 'recebi aqui, tudo certinho 💌\n\n💰 *valor:* {valor}\n📅 *pago em:* {data}',

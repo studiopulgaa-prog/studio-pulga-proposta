@@ -101,6 +101,9 @@ export const REGRAS_FIXAS = `REGRAS FIXAS (valem acima de qualquer outro texto):
 - nunca fale de outro cliente.
 - hora extra / hora adicional da diária: é tema de contrato (resposta neutra acima + handoff).
 - respostas de até 3 frases no total (1 ou 2 balões curtos).
+- nunca afirme o que o sistema não mostra: se um post foi postado, agendado, publicado ou se já saiu, se a equipe já viu, se o material chegou ou foi editado. sobre status de post diga só que não consegue ver o status por aqui e que anotou pra equipe confirmar (quando voltar, se estiver fora do horário), e use acao = confirmar_com_equipe. nunca diga coisas como "os posts ficam agendados antes".
+- recesso e horário de atendimento: se ja_avisou_horario = true nos dados, NÃO fale de recesso, horário nem de quando a equipe volta (a conversa já recebeu esse aviso). se for false e estiver fora do horário, cite em no máximo 1 frase.
+- cumprimento ou agradecimento: 1 linha curta e simpática, sem oferecer o menu. use acao = mostrar_menu só quando o cliente pedir o menu ou ajuda.
 
 FORMATO WHATSAPP (vale sempre):
 - 1 ideia por bloco, com uma linha em branco entre blocos de assuntos diferentes.
@@ -188,7 +191,7 @@ async function chamarIA(contexto, modelo, maxTokens, modoAberto) {
 ${REGRAS_FIXAS}
 
 DADOS DO SISTEMA (confiáveis; use só estes):
-${JSON.stringify({ cliente: contexto.cliente, plano_do_cliente: contexto.plano ? (contexto.plano.conhecido ? contexto.plano.regras : 'desconhecido') : 'desconhecido', financeiro: contexto.financeiro, dentro_do_horario: contexto.dentro_horario, agora: contexto.agora, avisos: contexto.avisos }, null, 0)}
+${JSON.stringify({ cliente: contexto.cliente, plano_do_cliente: contexto.plano ? (contexto.plano.conhecido ? contexto.plano.regras : 'desconhecido') : 'desconhecido', financeiro: contexto.financeiro, dentro_do_horario: contexto.dentro_horario, ja_avisou_horario: !!contexto.ja_avisou_horario, agora: contexto.agora, avisos: contexto.avisos }, null, 0)}
 ${baseEExcecoes(contexto)}
 ${regrasDoPlano(contexto.plano)}
 ${contexto.cliente && contexto.cliente.perfil === 'visitante' ? '\nATENÇÃO: esta pessoa é um VISITANTE (ainda não é cliente). Responda só com a BASE DE RESPOSTAS (o que o Studio faz). NUNCA informe preço, valor, faixa de preço ou desconto: diga que os planos mensais são combinados numa conversa com a equipe. NUNCA fale de clientes, nomes de clientes, contratos, trabalhos de clientes ou dados de ninguém. Não peça CPF/CNPJ. Não use ações além de nenhuma ou handoff (se a pessoa pedir para falar com alguém). Até 3 frases.' : ''}
